@@ -19,6 +19,7 @@ from .function.library import register_extra
 from .function.sampling import use_default_rng
 from .graph import GRAPHS, TEXT_ORDERS, Graph, read_text, text_delimiter, text_lines
 from .graph2d import Graph2D
+from .scatterplot import ScatterPlot
 from .stacks import MultiGraph, Stack
 
 _pyhist_hooks.use_fit_hook(fit_object)
@@ -38,6 +39,7 @@ __all__ = [
     "Graph",
     "Graph2D",
     "MultiGraph",
+    "ScatterPlot",
     "Stack",
     "UnsupportedFeatureError",
     "backends",
