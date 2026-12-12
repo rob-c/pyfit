@@ -43,7 +43,8 @@ from pyminuit.minuit2.cost.fraction import (
 )
 from pyrandom.libm import log as _clog
 
-from .minuit import minimize, minuit_messages
+from .hfit import max_calls
+from .minuit import STRATEGY, TOLERANCE, minimize, minuit_messages
 from .result import FitResult
 
 use_fma(_fma)
@@ -68,4 +69,9 @@ class FractionFit(FractionCost):
                 errors=np.full(self.npar, STEP) if errors is None else errors,
                 limits=limits,
                 errordef=ERRORDEF,
+                ncall=max_calls(self.npar),
             )
+
+    def report(self, found: FitResult) -> str:
+        """What ``Minuit2Minimizer`` prints of the fit at the print level it is given, 1."""
+        return found.minuit2_report(max_calls(self.npar), TOLERANCE, STRATEGY, matrices=False)

@@ -231,14 +231,16 @@ class FitResult:
                 out.append(f"{name:<12}\t{row}")
         return "".join("\n" + line for line in out)
 
-    def minuit2_report(self, calls: int, tolerance: float, strategy: int) -> str:
+    def minuit2_report(
+        self, calls: int, tolerance: float, strategy: int, matrices: bool = True
+    ) -> str:
         """What ``Minuit2Minimizer`` itself prints of a verbose fit, before ``Print``'s block.
 
         ``Minimize`` says the call limit, tolerance and strategy it was given;
         ``PrintResults`` the minimum, its function value and distance to the
         minimum to eighteen figures, and each parameter; then, the minimum
-        being valid, the matrices. An invalid minimum's values are at six
-        figures, and nothing follows them.
+        being valid, the ``matrices`` a fit's option ``V`` asks ``Fitter`` for. An
+        invalid minimum's values are at six figures, and nothing follows them.
         """
         word = "Valid" if self.valid else "Invalid"
         figures = 18 if self.valid else 6
@@ -259,7 +261,7 @@ class FitResult:
                 continue
             limited = "\t(limited)" if self.bounded[index] else ""
             lines.append(f"{name}\t  = {value}\t +/-  {_g(self.errors[index])}{limited}")
-        return "\n".join(lines) + self._matrices()
+        return "\n".join(lines) + (self._matrices() if matrices else "")
 
     def __repr__(self) -> str:
         pairs = ", ".join(

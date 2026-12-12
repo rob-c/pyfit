@@ -9,6 +9,7 @@ from pyhist import Histogram
 
 import pyfit
 from pyfit import Function, Graph, Graph2D, MultiGraph, Stack, fit_object, minimize, unbinned
+from pyfit.fit.fraction import FractionFit
 
 
 def test_standalone_without_xrdroot(monkeypatch) -> None:
@@ -159,3 +160,12 @@ def test_option_e_runs_hesse_where_migrad_ended_without_one() -> None:
     assert np.allclose(plain.errors, wanted, rtol=1e-6)
     wanted = [7.151286148, 0.01812189665, 0.01777749836, 1.762492199, 0.447807598]
     assert np.allclose(right.errors, wanted, rtol=1e-6)
+
+
+def test_a_fit_of_fractions_is_reported_as_minuit2minimizer_prints_one() -> None:
+    """With ``Fitter``'s call limit, 1000 + 100 n + 5 n^2, and none of option ``V``'s matrices."""
+    templates = np.array([[50.0, 25.0, 10.0], [10.0, 25.0, 50.0]])
+    fit = FractionFit(np.array([60.0, 50.0, 40.0]), templates, None)
+    lines = fit.report(fit.solve()).splitlines()
+    assert lines[0].startswith("Minuit2Minimizer: Minimize with max-calls 1220 ")
+    assert [line.split()[0] for line in lines[5:]] == ["frac0", "frac1"]
