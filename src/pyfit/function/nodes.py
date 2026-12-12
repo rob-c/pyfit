@@ -20,6 +20,7 @@ from collections.abc import Callable, Iterator
 from typing import Any
 
 import numpy as np
+from pymaths.contraction import CONTRACTS, fmuladd
 from pyrandom import libm
 
 from .library import Call, power_partials
@@ -248,6 +249,24 @@ class Binary(Node):
         return (self.left, self.right)
 
     def evaluate(self, env: Env) -> Array:
+        if CONTRACTS and self.op in "+-":
+            return self._summed(env)
+        return BINARY[self.op](self.left.evaluate(env), self.right.evaluate(env))
+
+    def _factors(self, env: Env) -> tuple[Array, Array] | None:
+        """The two values this multiplies, or nothing if it is not a product."""
+        return (self.left.evaluate(env), self.right.evaluate(env)) if self.op == "*" else None
+
+    def _summed(self, env: Env) -> Array:
+        """A sum or difference as ROOT's compiler makes it of the same text: a product in it,
+        the left one if both sides are, is rounded once with the sum and not before it."""
+        sign = -1.0 if self.op == "-" else 1.0
+        product = self.left._factors(env) if isinstance(self.left, Binary) else None
+        if product is not None:
+            return fmuladd(*product, sign * self.right.evaluate(env))
+        product = self.right._factors(env) if isinstance(self.right, Binary) else None
+        if product is not None:
+            return fmuladd(sign * product[0], product[1], self.left.evaluate(env))
         return BINARY[self.op](self.left.evaluate(env), self.right.evaluate(env))
 
     def dual(self, env: Env, k: int) -> tuple[Array, Tangent]:

@@ -1,7 +1,7 @@
 """What a fit minimises: ``FitUtil``'s chi-squares and Poisson likelihood, term for term.
 
 The implementation lives in :mod:`pyminuit.minuit2.cost.binned`; this module wires xrdroot's quiet
-arithmetic guard and aliases itself to the engine module.
+arithmetic guard and pymaths' fused arithmetic of arrays, and aliases itself to the engine module.
 """
 
 from __future__ import annotations
@@ -9,6 +9,7 @@ from __future__ import annotations
 import importlib as _importlib
 import sys as _sys
 
+from pymaths.contraction import fmuladd
 from pyminuit.minuit2.cost.binned import (
     GAUSS_NODES as GAUSS_NODES,
 )
@@ -52,12 +53,16 @@ from pyminuit.minuit2.cost.binned import (
     poisson_hessian as poisson_hessian,
 )
 from pyminuit.minuit2.cost.binned import (
+    use_fused_arrays as _use_fused_arrays,
+)
+from pyminuit.minuit2.cost.binned import (
     use_quiet as _use_quiet,
 )
 
 from ..function.numeric import arithmetic_quiet
 
 _use_quiet(arithmetic_quiet)
+_use_fused_arrays(fmuladd)
 
 __all__ = [
     "Predictor",
