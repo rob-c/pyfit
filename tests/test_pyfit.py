@@ -117,3 +117,27 @@ def test_minos_leaves_the_parabolic_errors_as_migrad_found_them() -> None:
     assert list(with_minos.errors) == list(plain.errors)
     assert with_minos.nfev == plain.nfev
     assert set(with_minos.minos) == {"Constant", "Mean", "Sigma"}
+
+
+def test_valid_errors_are_measured_where_migrad_only_estimated_them() -> None:
+    """``Minuit2Minimizer::Minimize``, asked for valid errors by option ``E``, runs HESSE where
+    MIGRAD's covariance is its running estimate and not again where MIGRAD ran it, as for a
+    ``Dcovar`` still moving at strategy 1; the calls of the one it runs are the fit's."""
+
+    def valley(p):
+        return 100.0 * (p[1] - p[0] ** 2) ** 2 + (1.0 - p[0]) ** 2
+
+    plain, asked, minos = (
+        minimize(valley, [-1.2, 1.0], strategy=0, **more)
+        for more in ({}, {"hesse": True}, {"minos": True})
+    )
+    x, y = asked.parameters  # the inverse of half the second derivatives, where it stopped
+    exact = np.linalg.inv([[600.0 * x * x - 200.0 * y + 1.0, -200.0 * x], [-200.0 * x, 100.0]])
+    np.testing.assert_allclose(asked.covariance, exact, rtol=1e-2)  # by strategy 0's steps
+    assert abs(plain.covariance[0, 0] / exact[0, 0] - 1.0) > 2e-2
+    np.testing.assert_array_equal(asked.covariance, minos.covariance)
+    assert asked.nfev == minos.nfev > plain.nfev
+
+    plain, asked = (minimize(valley, [-1.2, 1.0], hesse=hesse) for hesse in (False, True))
+    assert asked.nfev == plain.nfev
+    np.testing.assert_array_equal(asked.errors, plain.errors)

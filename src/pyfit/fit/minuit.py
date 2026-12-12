@@ -163,9 +163,9 @@ def minimize(
     ``errors`` are the first step sizes - ROOT's 30% of each value unless
     given - ``limits`` a ``(low, high)`` or ``None`` per parameter,
     ``fixed`` a flag per parameter, and ``errordef`` 1 for a chi-square and
-    0.5 for a negative log-likelihood. ``hesse`` runs HESSE after MIGRAD,
-    ``minos`` MINOS for every free parameter - which, as in ROOT, leaves the parabolic errors
-    as MIGRAD found them - and ``improve`` - ROOT's
+    0.5 for a negative log-likelihood. ``hesse`` asks for valid errors, which is
+    HESSE after MIGRAD where MIGRAD had not run it itself; ``minos`` asks for that and for
+    MINOS for every free parameter; and ``improve`` - ROOT's
     option ``M`` - MIGRAD a second time from where the first stopped.
     ``ncall`` limits the calls each MIGRAD may make; Minuit2's own limit
     (``200 + 100 n + 5 n^2``) unless given.
@@ -185,9 +185,10 @@ def minimize(
         minuit.migrad(ncall=ncall, iterate=1, use_simplex=False)
         if improve:
             minuit.migrad(ncall=ncall, iterate=1, use_simplex=False)
-        calls = int(minuit.nfcn)
-        if hesse:
+        # ``Minuit2Minimizer::Minimize``: a covariance MIGRAD measured is not measured again.
+        if (hesse or minos) and minuit.valid and minuit.fmin.dcovar != 0.0:
             minuit.hesse()
+        calls = int(minuit.nfcn)
     return _result(minuit, labels, minos, calls)
 
 
@@ -259,9 +260,8 @@ def _full_covariance(minuit: Any, labels: Sequence[str], fixed: Sequence[bool]) 
 def _result(minuit: Any, labels: Sequence[str], minos: bool, calls: int) -> FitResult:
     """What the fit found; ``calls`` are MIGRAD's, as ROOT's ``NCalls`` counts them.
 
-    HESSE and MINOS call the function too, but ROOT reports the calls of the
-    minimisation alone - option ``E``'s fit says the same ``NCalls`` as one
-    without it.
+    MINOS calls the function too, but ROOT reports the calls of the minimisation
+    alone, with those of the HESSE that may end it.
     """
     fixed = [bool(flag) for flag in minuit.fixed]
     found_minos = _minos(minuit, labels) if minos else {}
