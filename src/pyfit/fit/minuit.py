@@ -25,6 +25,7 @@ from typing import Any
 import numpy as np
 
 from ..function.numeric import quiet_arithmetic
+from .defaults import default
 from .result import FitResult
 
 __all__ = ["contour", "core", "iminuit", "minimize", "minuit_messages"]
@@ -90,14 +91,20 @@ def _limits(limits: Sequence[Any] | None, npar: int) -> list[tuple[float, float]
     return found
 
 
+def _chosen(given: float | None, key: str) -> float:
+    """What a caller gave, or ``MinimizerOptions``' default as it is now: a program that has
+    called ``SetDefaultStrategy(0)`` has changed every later fit that does not say its own."""
+    return float(default(key) if given is None else given)
+
+
 def _configured(
     fcn: Callable[[Any], float], x0: Any, names: Sequence[str], options: dict[str, Any]
 ) -> Any:
     module = iminuit()
     minuit = module.Minuit(fcn, np.asarray(x0, dtype=np.float64), name=tuple(names))
     minuit.errordef = options["errordef"]
-    minuit.tol = options["tolerance"]
-    minuit.strategy = options["strategy"]
+    minuit.tol = _chosen(options["tolerance"], "Tolerance")
+    minuit.strategy = int(_chosen(options["strategy"], "Strategy"))
     # No print level is set here: Minuit2 is quiet at the level a session starts in, and
     # :func:`minuit_messages` is what raises it and puts it back around a fit that wants
     # Minuit2's own warnings.
@@ -151,8 +158,8 @@ def minimize(
     minos: bool = False,
     hesse: bool = False,
     improve: bool = False,
-    tolerance: float = TOLERANCE,
-    strategy: int = STRATEGY,
+    tolerance: float | None = None,
+    strategy: int | None = None,
     ncall: int | None = None,
 ) -> FitResult:
     """Minimise ``fcn(params)`` from ``x0`` with MIGRAD, as ``ROOT::Math::Minimizer`` does.
@@ -167,7 +174,9 @@ def minimize(
     ``minos`` MINOS for every free parameter, and ``improve`` - ROOT's
     option ``M`` - MIGRAD a second time from where the first stopped.
     ``ncall`` limits the calls each MIGRAD may make; Minuit2's own limit
-    (``200 + 100 n + 5 n^2``) unless given.
+    (``200 + 100 n + 5 n^2``) unless given. ``tolerance`` and ``strategy``
+    are ``MinimizerOptions``' defaults, as they are when the fit starts,
+    unless given.
     """
     npar = len(np.atleast_1d(x0))
     labels = tuple(names) if names is not None else tuple(f"p{i}" for i in range(npar))
@@ -206,8 +215,8 @@ def hessian(
     """
     options = {
         "errordef": errordef,
-        "tolerance": TOLERANCE,
-        "strategy": STRATEGY,
+        "tolerance": None,
+        "strategy": None,
         "errors": errors,
         "limits": limits,
         "fixed": fixed,

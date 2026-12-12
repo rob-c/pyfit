@@ -42,6 +42,7 @@ from .data import (
     from_graphs,
     from_histogram,
 )
+from .defaults import default
 from .options import FitOptions, parse
 from .result import FitResult
 
@@ -519,7 +520,11 @@ def fit_object(
     found = _minimised(opts, data, function, _is_linear(opts, data))
     by_minuit = found.minimizer != LINEAR
     if opts.verbose and by_minuit:
-        print(found.minuit2_report(max_calls(function.npar), minuit.TOLERANCE, minuit.STRATEGY))
+        print(
+            found.minuit2_report(
+                max_calls(function.npar), default("Tolerance"), int(default("Strategy"))
+            )
+        )
     _finished(found, data, opts, function.rejected_points())
     _record(function, found, data)
     found.function = function if opts.nostore else _store(obj, kind, function, opts, spans)
