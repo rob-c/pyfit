@@ -108,7 +108,7 @@ def test_a_built_in_shape_fitted_to_the_callers_objective_starts_from_the_data()
 
 def test_minos_leaves_the_parabolic_errors_as_migrad_found_them() -> None:
     """ROOT 6.40.04 prints the same errors for option ``E`` as without it, and Minos's beside
-    them: no HESSE is run in between."""
+    them: MIGRAD ended this fit with a HESSE of its own, and no other is run in between."""
     edges = np.linspace(-4.0, 4.0, 41)
     centres = 0.5 * (edges[:-1] + edges[1:])
     h = Histogram.new("h", edges, np.floor(250.0 * np.exp(-0.5 * ((centres - 0.3) / 1.1) ** 2)))
@@ -141,3 +141,21 @@ def test_valid_errors_are_measured_where_migrad_only_estimated_them() -> None:
     plain, asked = (minimize(valley, [-1.2, 1.0], hesse=hesse) for hesse in (False, True))
     assert asked.nfev == plain.nfev
     np.testing.assert_array_equal(asked.errors, plain.errors)
+
+
+def test_option_e_runs_hesse_where_migrad_ended_without_one() -> None:
+    """ROOT 6.40.04's errors and calls, without option ``E`` and with it: ``Minuit2Minimizer``
+    asks the covariance's ``Dcovar`` whether it is HESSE's already."""
+    edges = np.linspace(-4.0, 4.0, 41)
+    centres = 0.5 * (edges[:-1] + edges[1:])
+    peak = np.floor(410.0 * np.exp(-0.5 * ((centres - 0.4) / 1.1) ** 2) + 20)
+    h = Histogram.new("h", edges, peak)
+    plain, right = (
+        fit_object(h, Function("f", "gaus(0)+pol1(3)", parameters=[100.0, 0.1, 1.0, 10.0, 0.0]), o)
+        for o in ("QN", "EQN")
+    )
+    assert (plain.nfev, right.nfev) == (146, 177)
+    wanted = [7.073654576, 0.01905410533, 0.01786158109, 1.754674032, 0.4511690223]
+    assert np.allclose(plain.errors, wanted, rtol=1e-6)
+    wanted = [7.151286148, 0.01812189665, 0.01777749836, 1.762492199, 0.447807598]
+    assert np.allclose(right.errors, wanted, rtol=1e-6)

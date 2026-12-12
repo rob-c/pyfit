@@ -277,13 +277,14 @@ def _by_minuit(opts: FitOptions, data: FitData, function: Function) -> FitResult
         "names": function.parameter_names,
         "errordef": errordef,
         "minos": opts.errors and not weighted,
+        "hesse": opts.errors,
         "ncall": max_calls(function.npar),
         **_settings(function),
     }
     start = function.parameters.copy()
     if oldminuit.chosen():
         level = opts.verbose + 1 if opts.verbose and not opts.quiet else 0
-        found = oldminuit.minimize(fcn, start, level=level, hesse=opts.errors, **asked)
+        found = oldminuit.minimize(fcn, start, level=level, **asked)
     else:
         found = minuit.minimize(fcn, start, improve=opts.more, **asked)
     if weighted and found.valid:
