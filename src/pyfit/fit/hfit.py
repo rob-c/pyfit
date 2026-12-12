@@ -254,29 +254,14 @@ def _objective(opts: FitOptions, data: FitData, function: Function) -> tuple[Any
     return cost.chi2(data, cost.Predictor(function, data)), 1.0
 
 
-def _by_objective(opts: FitOptions, function: Function, objective: Any) -> FitResult:
-    """``Fitter::FitFCN`` of a function the caller minimises: what it returns is the minimum
-    and nothing more - ROOT knows neither a chi-square nor a number of points for it."""
-    found = minuit.minimize(
-        objective,
-        function.parameters.copy(),
-        names=function.parameter_names,
-        minos=opts.errors,
-        improve=opts.more,
-        ncall=max_calls(function.npar),
-        **_settings(function),
-    )
-    found.chi2 = -1.0
-    return found
-
-
-def _by_minuit(opts: FitOptions, data: FitData, function: Function) -> FitResult:
-    fcn, errordef = _objective(opts, data, function)
-    weighted = (opts.like & 2) == 2
+def _sought(
+    opts: FitOptions, function: Function, fcn: Any, errordef: float, minos: bool
+) -> FitResult:
+    """The least of ``fcn`` by the default minimiser, the function's settings its start."""
     asked: dict[str, Any] = {
         "names": function.parameter_names,
         "errordef": errordef,
-        "minos": opts.errors and not weighted,
+        "minos": minos,
         "hesse": opts.errors,
         "ncall": max_calls(function.npar),
         **_settings(function),
@@ -284,9 +269,22 @@ def _by_minuit(opts: FitOptions, data: FitData, function: Function) -> FitResult
     start = function.parameters.copy()
     if oldminuit.chosen():
         level = opts.verbose + 1 if opts.verbose and not opts.quiet else 0
-        found = oldminuit.minimize(fcn, start, level=level, **asked)
-    else:
-        found = minuit.minimize(fcn, start, improve=opts.more, **asked)
+        return oldminuit.minimize(fcn, start, level=level, **asked)
+    return minuit.minimize(fcn, start, improve=opts.more, **asked)
+
+
+def _by_objective(opts: FitOptions, function: Function, objective: Any) -> FitResult:
+    """``Fitter::FitFCN`` of a function the caller minimises: what it returns is the minimum
+    and nothing more - ROOT knows neither a chi-square nor a number of points for it."""
+    found = _sought(opts, function, objective, 1.0, opts.errors)
+    found.chi2 = -1.0
+    return found
+
+
+def _by_minuit(opts: FitOptions, data: FitData, function: Function) -> FitResult:
+    fcn, errordef = _objective(opts, data, function)
+    weighted = (opts.like & 2) == 2
+    found = _sought(opts, function, fcn, errordef, opts.errors and not weighted)
     if weighted and found.valid:
         _weight_corrected(found, data, function, opts)
     found.chi2 = 2 * found.fcn if opts.like else found.fcn
@@ -546,6 +544,17 @@ def fit_object(
     data = _points(obj, kind, _data_options(opts, function.number), spans)
     if not data.size:
         raise ValueError(f"there are no points to fit in {obj.name!r}: ROOT's Fit data is empty")
+    found = _fitted(opts, data, function, objective)
+    _record(function, found, data)
+    found.function = function if opts.nostore else _store(obj, kind, function, opts, spans)
+    if not opts.quiet:
+        _printed(found, data, opts)
+    return found
+
+
+def _fitted(opts: FitOptions, data: FitData, function: Function, objective: Any) -> FitResult:
+    """The fit the options ask for, or of the caller's ``objective``, and what Minuit2 says of
+    it as it goes."""
     if objective is None:
         found = _minimised(opts, data, function, _is_linear(opts, data))
     else:
@@ -556,10 +565,6 @@ def fit_object(
         print(found.minuit2_report(max_calls(function.npar), minuit.TOLERANCE, minuit.STRATEGY))
     if objective is None:
         _finished(found, data, opts, function.rejected_points())
-    _record(function, found, data)
-    found.function = function if opts.nostore else _store(obj, kind, function, opts, spans)
-    if not opts.quiet:
-        _printed(found, data, opts)
     return found
 
 

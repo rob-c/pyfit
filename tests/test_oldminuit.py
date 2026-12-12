@@ -7,7 +7,7 @@ import pytest
 from pyhist import Histogram
 from pyminuit.program import Driver
 
-from pyfit import Graph, fit_object
+from pyfit import Function, Graph, fit_object
 from pyfit.fit import defaults, oldminuit
 
 
@@ -101,3 +101,18 @@ def test_the_algorithm_asked_for_is_the_one_that_runs():
     assert (found.minimizer, found.driver.method) == ("Minuit / Simplex", "simplex")
     defaults.set_minimizer("Minuit", "Nothing of the kind")
     assert minimised().driver.method == "migrad"
+
+
+def test_an_objective_of_the_callers_goes_to_the_older_minuit_too() -> None:
+    """Option ``U`` with ``"Minuit"`` the default: ROOT 6.40.04's parameters and errors."""
+    edges = np.linspace(0.0, 10.0, 11)
+    values = np.array([10.0 + 3 * i + i % 3 for i in range(1, 11)])
+    centres, errors = edges[:-1] + 0.5, 1.0 + 0.1 * np.arange(1, 11)
+    line = Function("line", "[0]+[1]*x", range=(0.0, 10.0), parameters=[8.0, 2.0])
+
+    def chi2(params) -> float:
+        return float(np.sum(((params[0] + params[1] * centres - values) / errors) ** 2))
+
+    found = fit_object(Histogram.new("h", edges, values), line, "UEQ", objective=chi2)
+    assert found.driver is not None and (found.chi2, found.ndf) == (-1.0, 0)
+    assert np.allclose(found.errors, [0.8007890209, 0.1666788335], rtol=1e-6)
