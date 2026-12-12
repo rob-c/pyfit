@@ -28,9 +28,9 @@ from typing import Any
 
 import numpy as np
 
-__all__ = ["arithmetic_quiet", "derivative", "integrate", "integrate_box", "integrate_by",
-           "integrate_each", "minimise", "quiet_arithmetic", "richardson", "richardson2",
-           "richardson3", "settled_slope"]  # fmt: skip
+__all__ = ["adaptively", "arithmetic_quiet", "derivative", "integrate", "integrate_box",
+           "integrate_by", "integrate_each", "minimise", "quiet_arithmetic", "richardson",
+           "richardson2", "richardson3", "settled_slope"]  # fmt: skip
 
 #: Whether a minimisation has already set the ambient error state: the per-call
 #: ``errstate`` guards below then cost a null context instead of three NumPy calls.
@@ -210,14 +210,21 @@ def integrate(
 DEFAULT_TOLERANCE = 1e-9
 
 
-def _adaptively(f: Vectorised, pairs: Pairs, epsrel: float) -> np.ndarray[Any, Any]:
-    """:func:`integrate` over each range, ``epsrel`` being both tolerances."""
-    tolerance = epsrel if epsrel > 0 else DEFAULT_TOLERANCE
-    return np.array([integrate(f, low, high, tolerance, tolerance) for low, high in pairs])
+def adaptively(
+    f: Vectorised, pairs: Pairs, epsabs: float, epsrel: float
+) -> np.ndarray[Any, Any]:
+    """:func:`integrate` over each range."""
+    return np.array([integrate(f, low, high, epsabs, epsrel) for low, high in pairs])
+
+
+def _usual(f: Vectorised, pairs: Pairs, precision: float) -> np.ndarray[Any, Any]:
+    """:func:`adaptively`, the precision being both tolerances."""
+    tolerance = precision if precision > 0 else DEFAULT_TOLERANCE
+    return adaptively(f, pairs, tolerance, tolerance)
 
 
 #: The rule a function's integral is found by, which :func:`integrate_by` changes.
-_RULE: list[Callable[[Vectorised, Pairs, float], Any]] = [_adaptively]
+_RULE: list[Callable[[Vectorised, Pairs, float], Any]] = [_usual]
 
 
 def integrate_by(rule: Callable[[Vectorised, Pairs, float], Any] | None) -> None:
@@ -227,7 +234,7 @@ def integrate_by(rule: Callable[[Vectorised, Pairs, float], Any] | None) -> None
     that calls it - ``FillRandom``, a fit to a bin's average - follow. ``rule`` is handed the
     function, the ranges and the precision asked for, zero for whichever is usual.
     """
-    _RULE[0] = rule or _adaptively
+    _RULE[0] = rule or _usual
 
 
 def integrate_each(f: Vectorised, pairs: Pairs, epsrel: float) -> np.ndarray[Any, Any]:
