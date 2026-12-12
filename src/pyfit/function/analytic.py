@@ -182,30 +182,32 @@ def gaussian_cdf(x: float, sigma: float = 1.0, x0: float = 0.0) -> float:
 
 
 def _nested(coefficients: Sequence[float], v: float) -> float:
-    """``c0 + (c1 + (c2 + ...)*v)*v``, nested as ``DISLAN`` nests it."""
+    """``c0 + (c1 + (c2 + ...)*v)*v``, nested as ``DISLAN`` nests it and fused as ROOT's
+    library is: a fit's errors are second differences, where the last bit is seen."""
     total = coefficients[-1]
     for c in reversed(coefficients[:-1]):
-        total = c + total * v
+        total = fmuladd(total, v, c)
     return total
 
 
 def _far_left(v: float) -> float:
     """``DISLAN`` below ``-5.5``: the asymptotic series in ``exp(v + 1)``."""
     u = math.exp(v + 1)
-    series = 1 + (DISLAN_A1[0] + (DISLAN_A1[1] + DISLAN_A1[2] * u) * u) * u
+    series = _nested((1.0, *DISLAN_A1), u)
     return 0.3989422803 * math.exp(-1.0 / u) * math.sqrt(u) * series
 
 
 def _left(v: float) -> float:
     """``DISLAN`` from ``-5.5`` to ``-1``: a ratio in ``v`` times ``exp(-u)/sqrt(u)``."""
     u = math.exp(-v - 1)
-    return (math.exp(-u) / math.sqrt(u)) * (_nested(DISLAN_LEFT[0], v) / _nested(DISLAN_LEFT[1], v))
+    top, bottom = (_nested(side, v) for side in DISLAN_LEFT)
+    return (math.exp(-u) / math.sqrt(u)) * top / bottom
 
 
 def _far_right(v: float) -> float:
     """``DISLAN`` from 300 on: one minus the asymptotic series."""
     u = 1.0 / (v - v * math.log(v) / (v + 1))
-    return 1 - (DISLAN_A2[0] + (DISLAN_A2[1] + DISLAN_A2[2] * u) * u) * u
+    return fmuladd(-_nested(DISLAN_A2, u), u, 1.0)
 
 
 def _dislan_tails(v: float) -> float | None:
