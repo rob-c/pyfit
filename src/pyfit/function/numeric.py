@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import contextlib
 import heapq
+import itertools
 import math
 from collections.abc import Callable
 from typing import Any
@@ -28,7 +29,8 @@ from typing import Any
 import numpy as np
 
 __all__ = ["arithmetic_quiet", "derivative", "integrate", "integrate_box", "minimise",
-           "quiet_arithmetic", "richardson", "richardson2", "richardson3"]  # fmt: skip
+           "quiet_arithmetic", "richardson", "richardson2", "richardson3",
+           "settled_slope"]  # fmt: skip
 
 #: Whether a minimisation has already set the ambient error state: the per-call
 #: ``errstate`` guards below then cost a null context instead of three NumPy calls.
@@ -371,3 +373,42 @@ def derivative(f: Vectorised, x: Array, h: float) -> Array:
     """``TF1::Derivative``: Richardson's first derivative of ``f`` at every ``x``."""
     points = np.asarray(x, dtype=np.float64)
     return richardson(lambda step: np.asarray(f(points + step), dtype=np.float64), h)
+
+
+#: How many steps :func:`settled_slope` tries, each a quarter of the one before.
+SETTLING = 18
+
+
+def settled_slope(function: Callable[[Any], Any], at: Any, k: int) -> np.ndarray[Any, Any]:
+    """The derivative of an array of functions by coordinate ``k``, differenced to rounding.
+
+    A step right for one function is far too wide or too narrow for another - a peak at a
+    million is as sharp as one at zero - so quarter steps are taken down from the size of the
+    coordinate itself, each pair Richardson-combined, and each row of the answer is the one
+    that moved least from the step before. It is moved as a fraction of what it is, since
+    steps too wide to see a peak agree perfectly on the nothing either side of it.
+    """
+    values = np.asarray(at, dtype=np.float64)
+    step = abs(values[k]) or 1.0
+    with arithmetic_quiet(all="ignore"):
+        differences = [_difference(function, values, k, step / 4**n) for n in range(SETTLING)]
+        found = [(16 * narrow - wide) / 15 for wide, narrow in itertools.pairwise(differences)]
+        moved = [_moved(one, next) for one, next in itertools.pairwise(found)]
+    least = np.argmin(moved, axis=0)
+    return np.array([found[at + 1][row] for row, at in enumerate(least)])
+
+
+def _difference(function: Callable[[Any], Any], at: Array, k: int, step: float) -> Array:
+    """The central difference over ``step``, as wide as rounding really makes it."""
+    ahead, behind = at.copy(), at.copy()
+    ahead[k] += step
+    behind[k] -= step
+    return (function(ahead) - function(behind)) / (ahead[k] - behind[k])
+
+
+def _moved(one: Array, other: Array) -> Array:
+    """How far each row went from ``one`` to ``other``, as a fraction: infinitely, for a row
+    of nothing, which says only that the steps missed whatever is there."""
+    change = np.nan_to_num(np.abs(other - one), nan=np.inf).sum(axis=1)
+    size = np.nan_to_num(np.abs(other), nan=0.0).sum(axis=1)
+    return np.where(size > 0, change / np.where(size > 0, size, 1.0), np.inf)

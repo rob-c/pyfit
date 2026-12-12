@@ -31,6 +31,12 @@ from pyminuit.minuit2.cost.binned import (
     chi2 as chi2,
 )
 from pyminuit.minuit2.cost.binned import (
+    chi2_gradient as chi2_gradient,
+)
+from pyminuit.minuit2.cost.binned import (
+    chi2_hessian as chi2_hessian,
+)
+from pyminuit.minuit2.cost.binned import (
     effective_chi2 as effective_chi2,
 )
 from pyminuit.minuit2.cost.binned import (
@@ -40,6 +46,12 @@ from pyminuit.minuit2.cost.binned import (
     poisson as poisson,
 )
 from pyminuit.minuit2.cost.binned import (
+    poisson_gradient as poisson_gradient,
+)
+from pyminuit.minuit2.cost.binned import (
+    poisson_hessian as poisson_hessian,
+)
+from pyminuit.minuit2.cost.binned import (
     use_quiet as _use_quiet,
 )
 
@@ -47,6 +59,16 @@ from ..function.numeric import arithmetic_quiet
 
 _use_quiet(arithmetic_quiet)
 
-__all__ = ["Predictor", "chi2", "effective_chi2", "poisson", "eval_log"]
+__all__ = [
+    "Predictor",
+    "chi2",
+    "chi2_gradient",
+    "chi2_hessian",
+    "effective_chi2",
+    "eval_log",
+    "poisson",
+    "poisson_gradient",
+    "poisson_hessian",
+]
 
 _sys.modules[__name__] = _importlib.import_module("pyminuit.minuit2.cost.binned")

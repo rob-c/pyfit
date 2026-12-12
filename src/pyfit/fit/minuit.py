@@ -94,7 +94,8 @@ def _configured(
     fcn: Callable[[Any], float], x0: Any, names: Sequence[str], options: dict[str, Any]
 ) -> Any:
     module = iminuit()
-    minuit = module.Minuit(fcn, np.asarray(x0, dtype=np.float64), name=tuple(names))
+    minuit = module.Minuit(fcn, np.asarray(x0, dtype=np.float64), name=tuple(names),
+                           grad=options.get("grad"), hessian=options.get("second"))  # fmt: skip
     minuit.errordef = options["errordef"]
     minuit.tol = options["tolerance"]
     minuit.strategy = options["strategy"]
@@ -154,6 +155,8 @@ def minimize(
     tolerance: float = TOLERANCE,
     strategy: int = STRATEGY,
     ncall: int | None = None,
+    grad: Callable[[Any], Any] | None = None,
+    second: Callable[[Any], Any] | None = None,
 ) -> FitResult:
     """Minimise ``fcn(params)`` from ``x0`` with MIGRAD, as ``ROOT::Math::Minimizer`` does.
 
@@ -168,7 +171,9 @@ def minimize(
     MINOS for every free parameter; and ``improve`` - ROOT's
     option ``M`` - MIGRAD a second time from where the first stopped.
     ``ncall`` limits the calls each MIGRAD may make; Minuit2's own limit
-    (``200 + 100 n + 5 n^2``) unless given.
+    (``200 + 100 n + 5 n^2``) unless given. ``grad`` is the function's own gradient, which
+    MIGRAD follows in place of differences it would take itself; and ``second``, which is
+    asked only where there is a gradient, its Hessian.
     """
     npar = len(np.atleast_1d(x0))
     labels = tuple(names) if names is not None else tuple(f"p{i}" for i in range(npar))
@@ -179,6 +184,8 @@ def minimize(
         "errors": errors,
         "limits": limits,
         "fixed": fixed,
+        "grad": grad,
+        "second": second,
     }
     minuit = _configured(fcn, x0, labels, options)
     with quiet_arithmetic():

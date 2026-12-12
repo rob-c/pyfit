@@ -51,6 +51,17 @@ def _minos(driver: Driver, names: Sequence[str]) -> dict[str, tuple[float, float
     return found
 
 
+def _written(grad: Callable[[Any], Any] | None) -> Callable[[Any, list[float]], None] | None:
+    """A gradient as Minuit asks for one: written into the list it hands over."""
+    if grad is None:
+        return None
+
+    def write(values: Any, into: list[float]) -> None:
+        into[:] = [float(each) for each in grad(np.array(values))]
+
+    return write
+
+
 def minimize(
     fcn: Callable[[Any], float],
     x0: Any,
@@ -64,6 +75,7 @@ def minimize(
     hesse: bool = False,
     ncall: int = 0,
     level: int = 0,
+    grad: Callable[[Any], Any] | None = None,
 ) -> FitResult:
     """Minimise ``fcn(params)`` from ``x0``; the result's ``driver`` is Minuit as it was left.
 
@@ -75,7 +87,7 @@ def minimize(
     driver.strategy, driver.tolerance = int(DEFAULTS["Strategy"]), float(DEFAULTS["Tolerance"])
     driver.valid_errors = hesse
     with quiet_arithmetic():
-        driver.set_function(lambda values: fcn(np.array(values)), len(names))
+        driver.set_function(lambda values: fcn(np.array(values)), len(names), _written(grad))
         for at, name in enumerate(names):
             bounds = _finite(limits[at])
             driver.set_variable(at, name, float(x0[at]), float(errors[at]), bounds, fixed[at])

@@ -42,7 +42,7 @@ from .members import (
     ranges_of,
 )
 from .nodes import Env, Node, Var, is_zero
-from .numeric import arithmetic_quiet
+from .numeric import arithmetic_quiet, settled_slope
 from .shapes import LABEL, NORMALIZED, expand, number, param_order, recognised
 
 __all__ = ["Function", "FUNCTIONS"]
@@ -630,6 +630,31 @@ class Function(Displayed):
             if not fixed[k]:
                 out[:, k] = self._partial(columns, values, k)
         return out / self._scale()
+
+    def curvature(self, x: Any, params: Any = None) -> np.ndarray[Any, Any] | None:
+        """``TFormula::HessianPar``: the second derivatives by every two parameters, an array
+        of shape ``(npar, npar, n)`` - or ``None`` where the first are not known exactly, as a
+        function that is not a formula has none in ROOT.
+
+        ROOT compiles them with clad. Here the exact first derivatives are differenced over
+        ever smaller steps until they settle, which leaves ten figures or more.
+        """
+        columns, values = self._columns(x), self._params(params)
+        tree = self._tree
+        if tree is None:
+            return None
+
+        def slopes(at: Array) -> Array | None:
+            with arithmetic_quiet(all="ignore"):
+                found = [tree.dual(Env(columns, at), k)[1] for k in range(self.npar)]
+            if any(slope is None for slope in found):
+                return None
+            return np.array([np.broadcast_to(slope, columns[0].shape) for slope in found])
+
+        if slopes(values) is None:
+            return None
+        found = [settled_slope(slopes, values, k) for k in range(self.npar)]
+        return np.stack(found) / self._scale()
 
     def _partial(self, columns: list[np.ndarray[Any, Any]], values: Array, k: int) -> Array:
         if self._tree is not None:

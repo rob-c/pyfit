@@ -254,8 +254,28 @@ def _objective(opts: FitOptions, data: FitData, function: Function) -> tuple[Any
     return cost.chi2(data, cost.Predictor(function, data)), 1.0
 
 
+def derivatives(like: bool, data: FitData, function: Function) -> dict[str, Any]:
+    """The gradient of what is minimised by the model's own, and its Hessian where the model
+    is a formula - which ROOT gives Minuit2 too, and the older Minuit has no use for. Errors in
+    the coordinates have neither in ROOT."""
+    if data.kind >= COORD_ERROR and not like:
+        return {}
+    predict = cost.Predictor(function, data)
+    gradient = cost.poisson_gradient if like else cost.chi2_gradient
+    found: dict[str, Any] = {"grad": gradient(data, predict)}
+    if function.formula is not None and not oldminuit.chosen():
+        second = cost.poisson_hessian if like else cost.chi2_hessian
+        found["second"] = second(data, predict)
+    return found
+
+
 def _sought(
-    opts: FitOptions, function: Function, fcn: Any, errordef: float, minos: bool
+    opts: FitOptions,
+    function: Function,
+    fcn: Any,
+    errordef: float,
+    minos: bool,
+    known: dict[str, Any] | None = None,
 ) -> FitResult:
     """The least of ``fcn`` by the default minimiser, the function's settings its start."""
     asked: dict[str, Any] = {
@@ -264,6 +284,7 @@ def _sought(
         "minos": minos,
         "hesse": opts.errors,
         "ncall": max_calls(function.npar),
+        **(known or {}),
         **_settings(function),
     }
     start = function.parameters.copy()
@@ -284,7 +305,8 @@ def _by_objective(opts: FitOptions, function: Function, objective: Any) -> FitRe
 def _by_minuit(opts: FitOptions, data: FitData, function: Function) -> FitResult:
     fcn, errordef = _objective(opts, data, function)
     weighted = (opts.like & 2) == 2
-    found = _sought(opts, function, fcn, errordef, opts.errors and not weighted)
+    known = derivatives(bool(opts.like), data, function) if opts.gradient else {}
+    found = _sought(opts, function, fcn, errordef, opts.errors and not weighted, known)
     if weighted and found.valid:
         _weight_corrected(found, data, function, opts)
     found.chi2 = 2 * found.fcn if opts.like else found.fcn
