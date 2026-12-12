@@ -90,6 +90,8 @@ CHEB_MAX = 10
 WORD = re.compile(r"(?:\d+\.\d*|\.\d+|\d+)(?:[eE][+-]?\d+)?|[A-Za-z_]\w*(?:::[A-Za-z_]\w*)*")
 #: A parameter, numbered or named.
 LABEL = re.compile(r"\[([^\[\]]*)\]")
+#: A number standing where a parameter could.
+NUMBER = re.compile(r"[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?")
 #: A coordinate by number, as ``x[1]`` is ``y``.
 INDEXED = re.compile(r"\[(\d+)\]")
 #: What a variable is called in a shape's arguments.
@@ -146,14 +148,23 @@ def _split(inside: str) -> list[str]:
     return [arg for arg in args if arg] if inside else []
 
 
-def _parameters(shape: str, args: list[str]) -> tuple[int, list[str]]:
-    """Where a shape's parameters start, or the names it gives them."""
+def _given(arg: str) -> bool:
+    """Whether ``arg`` is one of a shape's parameters as ROOT takes them: a name in brackets,
+    or a number, which is then no parameter of the formula's at all. Of a series' arguments a
+    number is where a coefficient is, not what it is, and is not taken here."""
+    return LABEL.fullmatch(arg) is not None or NUMBER.fullmatch(arg) is not None
+
+
+def _parameters(shape: str, args: list[str], count: int) -> tuple[int, list[str]]:
+    """Where a shape's ``count`` parameters start, or the names and numbers it gives them."""
     if not args:
         return 0, []
     if len(args) == 1 and args[0].isdigit():
         return int(args[0]), []
     if all(LABEL.fullmatch(arg) for arg in args):
         return 0, args
+    if len(args) == count and SERIES.match(shape) is None and all(map(_given, args)):
+        return 0, [arg if LABEL.fullmatch(arg) else f"({arg})" for arg in args]
     raise _errors.formula_error(
         f"{shape}({','.join(args)}) is not a shape ROOT reads: a shape takes where its "
         f"parameters start, gaus(3), its variable, pol1(y,0), or its parameters, "
@@ -199,6 +210,14 @@ def _labelled(shape: str, labels: list[str], count: int) -> list[str]:
     return labels
 
 
+def _count(shape: str, variables: tuple[str, ...]) -> int:
+    """How many parameters a shape has in those variables."""
+    series = SERIES.match(shape)
+    if series is not None:
+        return int(series.group(2)) + 1
+    return max(int(label) for label in LABEL.findall(BODIES[shape, len(variables)])) + 1
+
+
 def _body(shape: str, variables: tuple[str, ...], offset: int, names: list[str]) -> str:
     series = SERIES.match(shape)
     if series is not None:
@@ -208,7 +227,7 @@ def _body(shape: str, variables: tuple[str, ...], offset: int, names: list[str])
     body = BODIES[shape, len(variables)]
     for index, variable in enumerate(variables):
         body = body.replace(f"{{V{index}}}", variable)
-    count = max(int(label) for label in LABEL.findall(body)) + 1
+    count = _count(shape, variables)
     labels = _labelled(shape, _numbered(offset, names, count), count)
     return LABEL.sub(lambda found: labels[int(found.group(1))], body)
 
@@ -223,7 +242,7 @@ def _expand_one(
         close = _closing(text, end)
         args, end = _split(text[end + 1 : close]), close + 1
     variables, rest = _variables(shape[0], shape[1], args)
-    offset, names = _parameters(shape[0], rest)
+    offset, names = _parameters(shape[0], rest, _count(shape[0], variables))
     return _body(shape[0], variables, offset, names), end
 
 
