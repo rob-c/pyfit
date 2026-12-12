@@ -23,7 +23,7 @@ from typing import NoReturn
 
 from .. import errors as _errors
 from .library import CALLS, CONSTANTS, PHYSICAL
-from .nodes import Apply, Binary, Cond, Const, Node, Param, Unary, Var
+from .nodes import Apply, Binary, Cond, Const, Node, Param, Unary, Var, combined
 
 __all__ = ["Token", "tokenize", "parse", "VARIABLES"]
 
@@ -146,7 +146,7 @@ class Parser:
         left = self.unary()
         while self.peek.kind == "op" and PRECEDENCE.get(self.peek.text, 0) >= least:
             op = self.take().text
-            left = Binary(op, left, self.binary(PRECEDENCE[op] + 1))
+            left = combined(op, left, self.binary(PRECEDENCE[op] + 1))
         return left
 
     def unary(self) -> Node:
