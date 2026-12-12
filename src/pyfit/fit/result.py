@@ -205,7 +205,8 @@ class FitResult:
         lines.append(f"Minimizer is {self.minimizer}")
         if self.fcn != self.chi2 or self.chi2 < 0:
             lines.append(self._line("MinFCN", _g(self.fcn)))
-        lines.append(self._line("Chi2", _g(self.chi2)))
+        if self.chi2 >= 0:  # a function the caller gave to minimise has none
+            lines.append(self._line("Chi2", _g(self.chi2)))
         lines.append(self._line("NDf", self.ndf))
         if "Linear" not in self.minimizer:
             lines.append(self._line("Edm", _g(self.edm)))

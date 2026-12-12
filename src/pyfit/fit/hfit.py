@@ -254,6 +254,22 @@ def _objective(opts: FitOptions, data: FitData, function: Function) -> tuple[Any
     return cost.chi2(data, cost.Predictor(function, data)), 1.0
 
 
+def _by_objective(opts: FitOptions, function: Function, objective: Any) -> FitResult:
+    """``Fitter::FitFCN`` of a function the caller minimises: what it returns is the minimum
+    and nothing more - ROOT knows neither a chi-square nor a number of points for it."""
+    found = minuit.minimize(
+        objective,
+        function.parameters.copy(),
+        names=function.parameter_names,
+        minos=opts.errors,
+        improve=opts.more,
+        ncall=max_calls(function.npar),
+        **_settings(function),
+    )
+    found.chi2 = -1.0
+    return found
+
+
 def _by_minuit(opts: FitOptions, data: FitData, function: Function) -> FitResult:
     fcn, errordef = _objective(opts, data, function)
     weighted = (opts.like & 2) == 2
@@ -261,14 +277,13 @@ def _by_minuit(opts: FitOptions, data: FitData, function: Function) -> FitResult
         "names": function.parameter_names,
         "errordef": errordef,
         "minos": opts.errors and not weighted,
-        "hesse": opts.errors,
         "ncall": max_calls(function.npar),
         **_settings(function),
     }
     start = function.parameters.copy()
     if oldminuit.chosen():
         level = opts.verbose + 1 if opts.verbose and not opts.quiet else 0
-        found = oldminuit.minimize(fcn, start, level=level, **asked)
+        found = oldminuit.minimize(fcn, start, level=level, hesse=opts.errors, **asked)
     else:
         found = minuit.minimize(fcn, start, improve=opts.more, **asked)
     if weighted and found.valid:
@@ -333,8 +348,7 @@ def _minimised(
     )
     if basis is not None:
         return _by_least_squares(data, function, basis, opts.robust)
-    if number and not opts.bound:
-        guesses.initial(data, function, number)
+    _guessed(opts, data, function)
     return _by_minuit(opts, data, function)
 
 
@@ -476,6 +490,12 @@ def _weighted_likelihood(obj: Any, kind: str, opts: FitOptions) -> None:
         opts.like = 1
 
 
+def _guessed(opts: FitOptions, data: FitData, function: Function) -> None:
+    """A built-in shape started from the data, unless ``B`` keeps the parameters given."""
+    if function.number and not opts.bound:
+        guesses.initial(data, function, function.number)
+
+
 def _finished(found: FitResult, data: FitData, opts: FitOptions, rejected: Any) -> None:
     """The degrees of freedom, of the points the function's code did not reject, and the
     errors scaled where the data had none of their own."""
@@ -509,8 +529,14 @@ def fit_object(
     limits: Any = None,
     fixed: Any = None,
     npar: int | None = None,
+    objective: Any = None,
 ) -> FitResult:
-    """``TH1::Fit`` or ``TGraph::Fit``: ``model`` fitted to ``obj`` with ROOT's ``option``."""
+    """``TH1::Fit`` or ``TGraph::Fit``: ``model`` fitted to ``obj`` with ROOT's ``option``.
+
+    ``objective`` is option ``U``'s: what to minimise instead of the chi-square or likelihood
+    the options ask for, a callable of the parameters. The fit then has no chi-square (it is
+    -1, as ROOT has it) and no degrees of freedom, only the minimum, ``fcn``.
+    """
     keywords = {"parameters": parameters, "limits": limits, "fixed": fixed, "npar": npar}
     kind, dimension, opts, function = _prepared(obj, model, option, keywords)
     spans = _spans(range, dimension)
@@ -519,11 +545,16 @@ def fit_object(
     data = _points(obj, kind, _data_options(opts, function.number), spans)
     if not data.size:
         raise ValueError(f"there are no points to fit in {obj.name!r}: ROOT's Fit data is empty")
-    found = _minimised(opts, data, function, _is_linear(opts, data))
+    if objective is None:
+        found = _minimised(opts, data, function, _is_linear(opts, data))
+    else:
+        _guessed(opts, data, function)
+        found = _by_objective(opts, function, objective)
     by_minuit = found.minimizer != LINEAR
     if opts.verbose and by_minuit and found.driver is None:
         print(found.minuit2_report(max_calls(function.npar), minuit.TOLERANCE, minuit.STRATEGY))
-    _finished(found, data, opts, function.rejected_points())
+    if objective is None:
+        _finished(found, data, opts, function.rejected_points())
     _record(function, found, data)
     found.function = function if opts.nostore else _store(obj, kind, function, opts, spans)
     if not opts.quiet:

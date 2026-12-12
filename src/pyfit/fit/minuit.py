@@ -164,7 +164,8 @@ def minimize(
     given - ``limits`` a ``(low, high)`` or ``None`` per parameter,
     ``fixed`` a flag per parameter, and ``errordef`` 1 for a chi-square and
     0.5 for a negative log-likelihood. ``hesse`` runs HESSE after MIGRAD,
-    ``minos`` MINOS for every free parameter, and ``improve`` - ROOT's
+    ``minos`` MINOS for every free parameter - which, as in ROOT, leaves the parabolic errors
+    as MIGRAD found them - and ``improve`` - ROOT's
     option ``M`` - MIGRAD a second time from where the first stopped.
     ``ncall`` limits the calls each MIGRAD may make; Minuit2's own limit
     (``200 + 100 n + 5 n^2``) unless given.
@@ -185,7 +186,7 @@ def minimize(
         if improve:
             minuit.migrad(ncall=ncall, iterate=1, use_simplex=False)
         calls = int(minuit.nfcn)
-        if hesse or minos:
+        if hesse:
             minuit.hesse()
     return _result(minuit, labels, minos, calls)
 

@@ -31,6 +31,7 @@ import re
 from functools import lru_cache
 
 from .. import errors as _errors
+from .powers import powers
 
 __all__ = ["Expanded", "expand", "param_order"]
 
@@ -39,8 +40,11 @@ __all__ = ["Expanded", "expand", "param_order"]
 BODIES: dict[tuple[str, int], str] = {
     ("gaus", 1): "[0]*exp(-0.5*(({V0}-[1])/[2])*(({V0}-[1])/[2]))",
     ("gausn", 1): "[0]*exp(-0.5*(({V0}-[1])/[2])*(({V0}-[1])/[2]))/(sqrt(2*pi)*[2])",
-    ("gaus", 2): "[0]*exp(-0.5*(({V0}-[1])/[2])^2-0.5*(({V1}-[3])/[4])^2)",
-    ("gaus", 3): "[0]*exp(-0.5*(({V0}-[1])/[2])^2-0.5*(({V1}-[3])/[4])^2-0.5*(({V2}-[5])/[6])^2)",
+    # ROOT's table has these two's squares as ``^2 )`` with a space before the bracket, which
+    # its rewriting of powers takes for an exponent other than ``2`` - in all but the last.
+    ("gaus", 2): "[0]*exp(-0.5*pow((({V0}-[1])/[2]),2 )- 0.5*TMath::Sq((({V1}-[3])/[4])))",
+    ("gaus", 3): "[0]*exp(-0.5*pow((({V0}-[1])/[2]),2 )- 0.5*pow((({V1}-[3])/[4]),2 )"
+    "- 0.5*TMath::Sq((({V2}-[5])/[6])))",
     ("landau", 1): "[0]*TMath::Landau({V0},[1],[2],false)",
     ("landaun", 1): "[0]*TMath::Landau({V0},[1],[2],true)",
     ("landau", 2): "[0]*TMath::Landau({V0},[1],[2],false)*TMath::Landau({V1},[3],[4],false)",
@@ -58,6 +62,7 @@ NAMES: dict[tuple[str, int], tuple[str, ...]] = {
     ("gaus", 1): ("Constant", "Mean", "Sigma"),
     ("gausn", 1): ("Constant", "Mean", "Sigma"),
     ("gaus", 2): ("Constant", "MeanX", "SigmaX", "MeanY", "SigmaY"),
+    ("gaus", 3): ("Constant", "MeanX", "SigmaX", "MeanY", "SigmaY", "MeanZ", "SigmaZ"),
     ("bigaus", 2): ("Constant", "MeanX", "SigmaX", "MeanY", "SigmaY", "Rho"),
     ("expo", 1): ("Constant", "Slope"),
     ("landau", 1): ("Constant", "MPV", "Sigma"),
@@ -179,10 +184,10 @@ def _series(kind: str, degree: int, variable: str, labels: list[str]) -> str:
         terms = [labels[0]]
         for power in range(1, degree + 1):
             spelled = {1: variable, 2: f"TMath::Sq({variable})"}.get(
-                power, f"TMath::Power({variable},{power})"
+                power, f"pow({variable},{power})"
             )
             terms.append(f"{labels[power]}*{spelled}")
-        return "(" + "+".join(terms) + ")"
+        return "(" + "+".join(terms) + ")" if degree else terms[0]
     if degree > CHEB_MAX:
         raise _errors.unsupported_error(
             f"cheb{degree} is past cheb{CHEB_MAX}, the highest Chebyshev series ROOT defines"
@@ -322,12 +327,15 @@ def _predefined(text: str, count: int) -> tuple[str, ...] | None:
 def expand(formula: str, known: tuple[str, ...] | None = None) -> Expanded:
     """``formula`` with its shapes written out and its parameters named as ROOT names them.
 
-    ``known`` is the names a formula read from a file came with, which it
-    keeps: ROOT wrote the text with those names already in it.
+    Its powers are written as ROOT writes them too, see :func:`~pyfit.function.powers.powers`.
+    ``known`` is the names a formula read from a file came with, which it keeps, as it does
+    its powers: ROOT wrote the text with those names, and whatever powers, already in it.
     """
     text = re.sub(r"\s+", "", formula)
     linear = "++" in text
     written = _scan(_linear(text) if linear else text)
+    if known is None:
+        written = powers(written)
     names = _named(_indices(written))
     special = _predefined(text, len(names)) if known is None else None
     if special is not None:
@@ -370,6 +378,14 @@ NUMBERS: dict[str, int] = {
 NORMALIZED = ("gausn", "landaun", "crystalballn", "xylandaun")
 
 
+def _plain(text: str) -> str:
+    """A formula without its spaces, and its powers as they are written today.
+
+    An older ROOT kept ``^`` as it stood and wrote a polynomial's as ``TMath::Power``.
+    """
+    return powers(re.sub(r"\s+", "", text)).replace("TMath::Power(", "pow(")
+
+
 @lru_cache(maxsize=1024)
 def recognised(text: str, names: tuple[str, ...]) -> str | None:
     """The predefined shape a formula is, written out as ROOT keeps it, or ``None``.
@@ -383,10 +399,10 @@ def recognised(text: str, names: tuple[str, ...]) -> str | None:
     and a polynomial with that many parameters is a ``polN`` of one degree
     fewer.
     """
-    compact = re.sub(r"\s+", "", text)
+    compact = _plain(text)
     for shape in (*NUMBERS, f"pol{max(len(names) - 1, 0)}"):
         written = expand(shape, names)
-        if len(written.names) == len(names) and written.text == compact:
+        if len(written.names) == len(names) and _plain(written.text) == compact:
             return shape
     return None
 
