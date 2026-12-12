@@ -723,6 +723,16 @@ class Function(Displayed):
             return _numerically(self.evaluate, float(a), float(b), epsrel)
         return self._integrated(float(a), float(b), epsrel)
 
+    def integrals(self, lows: Any, highs: Any, epsrel: float = 1e-12) -> np.ndarray[Any, Any]:
+        """:meth:`integral` from each of ``lows`` to its one of ``highs``, as over a
+        histogram's bins - all of them at once, where the rule chosen can do that."""
+        self._one_variable("integrals")
+        pairs = list(zip(np.ravel(lows).tolist(), np.ravel(highs).tolist(), strict=True))
+        if self.predefined is not None and not self.normalized:
+            return np.array([self._integrated(a, b, epsrel) for a, b in pairs])
+        f = self.evaluate if self.normalized else self._unscaled
+        return numeric.integrate_each(f, pairs, epsrel)
+
     def _integrated(self, a: float, b: float, epsrel: float) -> float:
         """The integral before normalisation: ``AnalyticalIntegral`` where it has one."""
         shape = self.predefined
@@ -835,14 +845,9 @@ class Function(Displayed):
 _LIMIT_NAMES = (("fXmin", "fXmax"), ("fYmin", "fYmax"), ("fZmin", "fZmax"))
 
 
-#: ``IntegratorOneDimOptions``' default tolerances, taken when zero is asked for.
-DEFAULT_TOLERANCE = 1e-9
-
-
 def _numerically(f: Any, a: float, b: float, epsrel: float) -> float:
     """``TF1::IntegralOneDim``: ``epsrel`` for both tolerances, ROOT's default for zero."""
-    tolerance = epsrel if epsrel > 0 else DEFAULT_TOLERANCE
-    return numeric.integrate(f, a, b, tolerance, tolerance)
+    return float(numeric.integrate_each(f, [(a, b)], epsrel)[0])
 
 
 def _numbered(count: int) -> tuple[str, ...]:

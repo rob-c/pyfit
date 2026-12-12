@@ -23,14 +23,14 @@ import contextlib
 import heapq
 import itertools
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any
 
 import numpy as np
 
-__all__ = ["arithmetic_quiet", "derivative", "integrate", "integrate_box", "minimise",
-           "quiet_arithmetic", "richardson", "richardson2", "richardson3",
-           "settled_slope"]  # fmt: skip
+__all__ = ["arithmetic_quiet", "derivative", "integrate", "integrate_box", "integrate_by",
+           "integrate_each", "minimise", "quiet_arithmetic", "richardson", "richardson2",
+           "richardson3", "settled_slope"]  # fmt: skip
 
 #: Whether a minimisation has already set the ambient error state: the per-call
 #: ``errstate`` guards below then cost a null context instead of three NumPy calls.
@@ -63,6 +63,8 @@ def arithmetic_quiet(**how: str) -> Any:
 
 Array = Any
 Vectorised = Callable[[Array], Array]
+#: The ranges to integrate over, each ``(low, high)``.
+Pairs = Sequence[tuple[float, float]]
 
 #: The Kronrod nodes of the 21-point rule on [-1, 1], the outermost first,
 #: the centre last; every other one is also a node of the 10-point Gauss rule.
@@ -202,6 +204,35 @@ def integrate(
     if math.isinf(low) or math.isinf(high):
         return _finite(_mapped(f, low, high), 0.0, 1.0, epsabs, epsrel)
     return _finite(f, low, high, epsabs, epsrel)
+
+
+#: ``IntegratorOneDimOptions``' default tolerances, taken when zero is asked for.
+DEFAULT_TOLERANCE = 1e-9
+
+
+def _adaptively(f: Vectorised, pairs: Pairs, epsrel: float) -> np.ndarray[Any, Any]:
+    """:func:`integrate` over each range, ``epsrel`` being both tolerances."""
+    tolerance = epsrel if epsrel > 0 else DEFAULT_TOLERANCE
+    return np.array([integrate(f, low, high, tolerance, tolerance) for low, high in pairs])
+
+
+#: The rule a function's integral is found by, which :func:`integrate_by` changes.
+_RULE: list[Callable[[Vectorised, Pairs, float], Any]] = [_adaptively]
+
+
+def integrate_by(rule: Callable[[Vectorised, Pairs, float], Any] | None) -> None:
+    """The rule every function is integrated by from now on, or the first one again for ``None``.
+
+    ROOT's default integrator is a setting of the session, which ``TF1::Integral`` and all
+    that calls it - ``FillRandom``, a fit to a bin's average - follow. ``rule`` is handed the
+    function, the ranges and the precision asked for, zero for whichever is usual.
+    """
+    _RULE[0] = rule or _adaptively
+
+
+def integrate_each(f: Vectorised, pairs: Pairs, epsrel: float) -> np.ndarray[Any, Any]:
+    """The integral of ``f`` over each range, by the rule chosen."""
+    return np.asarray(_RULE[0](f, pairs, epsrel), dtype=np.float64)
 
 
 def integrate_box(
