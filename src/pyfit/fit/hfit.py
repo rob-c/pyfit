@@ -28,11 +28,12 @@ from typing import Any, cast
 
 import numpy as np
 from pyhist.fillrandom import STANDARD, first_last, standard_function
+from pyminuit.minuit2.cost import chi2_products, forward, poisson_products
 
 from .. import errors as _errors
 from ..function import Function
 from ..function.saved import sample
-from . import cost, guesses, linear, minuit, oldminuit
+from . import cost, fumili, guesses, linear, minuit, oldminuit
 from .data import (
     COORD_ERROR,
     NO_ERROR,
@@ -269,6 +270,16 @@ def derivatives(like: bool, data: FitData, function: Function) -> dict[str, Any]
     return found
 
 
+def _products(opts: FitOptions, data: FitData, function: Function) -> Any:
+    """What Fumili asks of the points, by the model's own derivatives with option ``G``."""
+    if data.kind >= COORD_ERROR and not opts.like:
+        return None
+    predict = cost.Predictor(function, data)
+    slopes = predict.gradient if opts.gradient else forward(predict)
+    made = poisson_products if opts.like else chi2_products
+    return made(data, predict, slopes)
+
+
 def _sought(
     opts: FitOptions,
     function: Function,
@@ -288,6 +299,9 @@ def _sought(
         **_settings(function),
     }
     start = function.parameters.copy()
+    if fumili.chosen():
+        asked.setdefault("products", None)
+        return fumili.minimize(fcn, start, likelihood=bool(opts.like), **asked)
     if oldminuit.chosen():
         level = opts.verbose + 1 if opts.verbose and not opts.quiet else 0
         return oldminuit.minimize(fcn, start, level=level, **asked)
@@ -305,7 +319,11 @@ def _by_objective(opts: FitOptions, function: Function, objective: Any) -> FitRe
 def _by_minuit(opts: FitOptions, data: FitData, function: Function) -> FitResult:
     fcn, errordef = _objective(opts, data, function)
     weighted = (opts.like & 2) == 2
-    known = derivatives(bool(opts.like), data, function) if opts.gradient else {}
+    known: dict[str, Any] = {}
+    if fumili.chosen():
+        known["products"] = _products(opts, data, function)
+    elif opts.gradient:
+        known = derivatives(bool(opts.like), data, function)
     found = _sought(opts, function, fcn, errordef, opts.errors and not weighted, known)
     if weighted and found.valid:
         _weight_corrected(found, data, function, opts)
@@ -582,7 +600,7 @@ def _fitted(opts: FitOptions, data: FitData, function: Function, objective: Any)
     else:
         _guessed(opts, data, function)
         found = _by_objective(opts, function, objective)
-    by_minuit = found.minimizer != LINEAR
+    by_minuit = found.minimizer not in (LINEAR, fumili.PROGRAM)
     if opts.verbose and by_minuit and found.driver is None:
         print(found.minuit2_report(max_calls(function.npar), minuit.TOLERANCE, minuit.STRATEGY))
     if objective is None:

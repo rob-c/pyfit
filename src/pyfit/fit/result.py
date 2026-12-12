@@ -209,7 +209,8 @@ class FitResult:
             lines.append(self._line("Chi2", _g(self.chi2)))
         lines.append(self._line("NDf", self.ndf))
         if "Linear" not in self.minimizer:
-            lines.append(self._line("Edm", _g(self.edm)))
+            if self.edm >= 0:  # Fumili's is the change it expected, and is not said
+                lines.append(self._line("Edm", _g(self.edm)))
             lines.append(self._line("NCalls", self.nfev))
         lines += [self._parameter_line(index) for index in range(len(self.parameter_names))]
         text = "\n".join(lines)

@@ -95,7 +95,8 @@ def _configured(
 ) -> Any:
     module = iminuit()
     minuit = module.Minuit(fcn, np.asarray(x0, dtype=np.float64), name=tuple(names),
-                           grad=options.get("grad"), hessian=options.get("second"))  # fmt: skip
+                           grad=options.get("grad"), hessian=options.get("second"),
+                           fumili=options.get("products"))  # fmt: skip
     minuit.errordef = options["errordef"]
     minuit.tol = options["tolerance"]
     minuit.strategy = options["strategy"]
@@ -157,6 +158,7 @@ def minimize(
     ncall: int | None = None,
     grad: Callable[[Any], Any] | None = None,
     second: Callable[[Any], Any] | None = None,
+    products: Callable[[Any], tuple[Any, Any]] | None = None,
 ) -> FitResult:
     """Minimise ``fcn(params)`` from ``x0`` with MIGRAD, as ``ROOT::Math::Minimizer`` does.
 
@@ -173,7 +175,8 @@ def minimize(
     ``ncall`` limits the calls each MIGRAD may make; Minuit2's own limit
     (``200 + 100 n + 5 n^2``) unless given. ``grad`` is the function's own gradient, which
     MIGRAD follows in place of differences it would take itself; and ``second``, which is
-    asked only where there is a gradient, its Hessian.
+    asked only where there is a gradient, its Hessian. ``products`` is both of a sum over points
+    as Fumili takes them, and has Minuit2's Fumili make the minimum instead of MIGRAD.
     """
     npar = len(np.atleast_1d(x0))
     labels = tuple(names) if names is not None else tuple(f"p{i}" for i in range(npar))
@@ -186,10 +189,14 @@ def minimize(
         "fixed": fixed,
         "grad": grad,
         "second": second,
+        "products": products,
     }
     minuit = _configured(fcn, x0, labels, options)
     with quiet_arithmetic():
-        minuit.migrad(ncall=ncall, iterate=1, use_simplex=False)
+        if products is not None:
+            minuit.fumili(ncall=ncall)
+        else:
+            minuit.migrad(ncall=ncall, iterate=1, use_simplex=False)
         if improve:
             minuit.migrad(ncall=ncall, iterate=1, use_simplex=False)
         # ``Minuit2Minimizer::Minimize``: a covariance MIGRAD measured is not measured again.
