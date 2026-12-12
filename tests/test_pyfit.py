@@ -65,3 +65,55 @@ def test_unbinned_minimize_graph2d_and_stacks() -> None:
     assert s.name == "s" and len(s) == 1
     assert mg.name == "mg" and len(mg) == 1
     assert pyfit.__all__
+
+
+def test_an_objective_of_the_callers_is_minimised_instead_of_the_chi_square(capsys) -> None:
+    """Option ``U``: ROOT 6.40.04 prints ``MinFCN`` of such a fit, no chi-square - it has none -
+    and no degrees of freedom, and gives the same parameters and Minos errors."""
+    h = Histogram.new("h", np.linspace(0.0, 10.0, 11), [10.0 + 3 * i + i % 3 for i in range(1, 11)])
+    line = Function("line", "[0]+[1]*x", range=(0.0, 10.0), parameters=[8.0, 2.0])
+    centres = np.arange(10) + 0.5
+    values = np.array([10.0 + 3 * i + i % 3 for i in range(1, 11)])
+    errors = 1.0 + 0.1 * np.arange(1, 11)
+
+    def chi2(params) -> float:
+        return float(np.sum(((params[0] + params[1] * centres - values) / errors) ** 2))
+
+    found = fit_object(h, line, "UE", objective=chi2)
+    assert (found.chi2, found.ndf, found.npoints) == (-1.0, 0, 0)
+    assert np.allclose(found.parameters, [12.68873401, 2.962148158], rtol=1e-8)
+    assert np.allclose(found.errors, [0.8007892035, 0.1666788749], rtol=1e-6)
+    assert line.fit_result["npfits"] == 10
+    printed = capsys.readouterr().out
+    assert "MinFCN                    =      2.64768" in printed
+    assert "Chi2  " not in printed and "(Minos)" in printed
+
+
+def test_a_built_in_shape_fitted_to_the_callers_objective_starts_from_the_data() -> None:
+    h = Histogram.new("h", np.linspace(-4.0, 4.0, 9), [1.0, 4.0, 11.0, 20.0, 20.0, 11.0, 4.0, 1.0])
+    starts: list[np.ndarray] = []
+
+    def seen(params) -> float:
+        starts.append(np.array(params))
+        return float(np.sum((np.asarray(params) - 1.0) ** 2))
+
+    found = fit_object(h, "gaus", "UNQ", objective=seen)
+    assert starts[0][0] > 10.0  # the height guessed, not the shape's own 0 or 1
+    assert np.allclose(found.parameters, 1.0, atol=2e-3)  # to Migrad's own tolerance
+    starts.clear()
+    shape = Function("shape", "gaus", parameters=[5.0, 0.5, 2.0])
+    fit_object(h, shape, "UNQB", objective=seen)
+    assert list(starts[0]) == [5.0, 0.5, 2.0]
+
+
+def test_minos_leaves_the_parabolic_errors_as_migrad_found_them() -> None:
+    """ROOT 6.40.04 prints the same errors for option ``E`` as without it, and Minos's beside
+    them: no HESSE is run in between."""
+    edges = np.linspace(-4.0, 4.0, 41)
+    centres = 0.5 * (edges[:-1] + edges[1:])
+    h = Histogram.new("h", edges, np.floor(250.0 * np.exp(-0.5 * ((centres - 0.3) / 1.1) ** 2)))
+    plain = fit_object(h, "gaus", "QN")
+    with_minos = fit_object(h, "gaus", "EQN")
+    assert list(with_minos.errors) == list(plain.errors)
+    assert with_minos.nfev == plain.nfev
+    assert set(with_minos.minos) == {"Constant", "Mean", "Sigma"}
