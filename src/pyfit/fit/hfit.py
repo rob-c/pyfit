@@ -32,7 +32,7 @@ from pyhist.fillrandom import STANDARD, first_last, standard_function
 from .. import errors as _errors
 from ..function import Function
 from ..function.saved import sample
-from . import cost, guesses, linear, minuit
+from . import cost, guesses, linear, minuit, oldminuit
 from .data import (
     COORD_ERROR,
     NO_ERROR,
@@ -257,17 +257,20 @@ def _objective(opts: FitOptions, data: FitData, function: Function) -> tuple[Any
 def _by_minuit(opts: FitOptions, data: FitData, function: Function) -> FitResult:
     fcn, errordef = _objective(opts, data, function)
     weighted = (opts.like & 2) == 2
-    found = minuit.minimize(
-        fcn,
-        function.parameters.copy(),
-        names=function.parameter_names,
-        errordef=errordef,
-        minos=opts.errors and not weighted,
-        hesse=opts.errors,
-        improve=opts.more,
-        ncall=max_calls(function.npar),
+    asked: dict[str, Any] = {
+        "names": function.parameter_names,
+        "errordef": errordef,
+        "minos": opts.errors and not weighted,
+        "hesse": opts.errors,
+        "ncall": max_calls(function.npar),
         **_settings(function),
-    )
+    }
+    start = function.parameters.copy()
+    if oldminuit.chosen():
+        level = opts.verbose + 1 if opts.verbose and not opts.quiet else 0
+        found = oldminuit.minimize(fcn, start, level=level, **asked)
+    else:
+        found = minuit.minimize(fcn, start, improve=opts.more, **asked)
     if weighted and found.valid:
         _weight_corrected(found, data, function, opts)
     found.chi2 = 2 * found.fcn if opts.like else found.fcn
@@ -518,14 +521,24 @@ def fit_object(
         raise ValueError(f"there are no points to fit in {obj.name!r}: ROOT's Fit data is empty")
     found = _minimised(opts, data, function, _is_linear(opts, data))
     by_minuit = found.minimizer != LINEAR
-    if opts.verbose and by_minuit:
+    if opts.verbose and by_minuit and found.driver is None:
         print(found.minuit2_report(max_calls(function.npar), minuit.TOLERANCE, minuit.STRATEGY))
     _finished(found, data, opts, function.rejected_points())
     _record(function, found, data)
     found.function = function if opts.nostore else _store(obj, kind, function, opts, spans)
     if not opts.quiet:
-        print(found.summary(covariance=opts.verbose > 0 and not by_minuit))
+        _printed(found, data, opts)
     return found
+
+
+def _printed(found: FitResult, data: FitData, opts: FitOptions) -> None:
+    """The lines after a fit: the older Minuit's own table, unless the errors were changed."""
+    changed = data.kind == NO_ERROR or data.options.errors1
+    if found.driver is not None and opts.like <= 1 and not changed:
+        found.driver.print_results()
+        return
+    by_minuit2 = found.driver is None and found.minimizer != LINEAR
+    print(found.summary(covariance=opts.verbose > 0 and not by_minuit2))
 
 
 def max_calls(npar: int) -> int:

@@ -63,6 +63,7 @@ class FitResult:
         "minimizer",
         "function",
         "npoints",
+        "driver",
     )
 
     def __init__(
@@ -120,6 +121,8 @@ class FitResult:
         self.function: Any = None
         #: How many points were fitted: ``fNpfits`` of the function.
         self.npoints = int(npoints)
+        #: The older Minuit's :class:`pyminuit.program.Driver`, where it made the fit.
+        self.driver: Any = None
 
     # -- ROOT's accessors -------------------------------------------------------
 
