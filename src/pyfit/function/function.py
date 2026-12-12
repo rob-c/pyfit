@@ -43,6 +43,7 @@ from .members import (
 )
 from .nodes import Env, Node, Var, is_zero
 from .numeric import arithmetic_quiet, settled_slope
+from .quantiles import Quantiles, quantiles
 from .shapes import LABEL, NORMALIZED, expand, number, param_order, recognised
 
 __all__ = ["Function", "FUNCTIONS"]
@@ -776,6 +777,11 @@ class Function(Displayed):
         if self._cdf is None or self._cdf[0] != key:
             self._cdf = (key, sampling.table(self._integrated, low, high, npx))
         return self._cdf[1]
+
+    def quantiles(self, chances: Any) -> Quantiles:
+        """``GetQuantiles``: where the function's integral over its range reaches each share."""
+        span = self._one_variable("quantiles")
+        return quantiles(lambda a, b: self.integrals(a, b, 0.0), span, self._npx(), chances)
 
     def derivative(self, x: Any, eps: float = DERIVATIVE_STEP) -> Any:
         """``Derivative``: ``df/dx``, Richardson's, with a step of ``eps`` times the range."""
