@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pyfit"
-version = "1.1.0"
+version = "1.1.1"
 description = "Pure-Python symbolic formula functions, 1-D/2-D graphs, stacks, and binned/unbinned fitting"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -21,11 +21,11 @@ classifiers = [
 ]
 dependencies = [
     "numpy>=1.22",
-    "pymaths @ git+https://github.com/rob-c/pymaths@v2.1.0",
-    "pyrandom @ git+https://github.com/rob-c/pyrandom@v1.0.0",
-    "pyformula @ git+https://github.com/rob-c/pyformula@v1.1.0",
-    "pyhist @ git+https://github.com/rob-c/pyhist@v2.1.0",
-    "pyminuit @ git+https://github.com/rob-c/pyminuit@v2.1.0",
+    "pymaths @ git+https://github.com/rob-c/pymaths@v2.1.1",
+    "pyrandom @ git+https://github.com/rob-c/pyrandom@v1.0.1",
+    "pyformula @ git+https://github.com/rob-c/pyformula@v1.1.1",
+    "pyhist @ git+https://github.com/rob-c/pyhist@v2.1.1",
+    "pyminuit @ git+https://github.com/rob-c/pyminuit@v2.1.1",
 ]
 
 [project.optional-dependencies]
