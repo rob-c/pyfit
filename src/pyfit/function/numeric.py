@@ -27,6 +27,7 @@ from collections.abc import Callable, Sequence
 from typing import Any
 
 import numpy as np
+from pymaths.contraction import fmuladd
 
 __all__ = ["adaptively", "arithmetic_quiet", "derivative", "integrate", "integrate_box",
            "integrate_by", "integrate_each", "minimise", "quiet_arithmetic", "richardson",
@@ -129,7 +130,8 @@ GOLDEN = 0.381966011250105097
 def _rule(values: list[float]) -> tuple[float, float, float, float]:
     """``gsl_integration_qk21``'s sums, in its order - the Kronrod and Gauss estimates, of the
     absolute values, and of the distances from the mean - so each comes out as GSL's does, and
-    the same however the array lies in memory (a BLAS dot product need not)."""
+    the same however the array lies in memory (a BLAS dot product need not). The estimate is
+    fused where GSL's is (:mod:`pymaths.contraction`); the rest only says how good it is."""
     weights, gauss_weights = KRONROD_WEIGHTS, GAUSS_WEIGHTS
     centre = values[10]
     kronrod, gauss = centre * weights[10], 0.0
@@ -138,12 +140,12 @@ def _rule(values: list[float]) -> tuple[float, float, float, float]:
         at = 2 * j + 1
         low, high = values[at], values[20 - at]
         gauss += gauss_weights[j] * (low + high)
-        kronrod += weights[at] * (low + high)
+        kronrod = fmuladd(weights[at], low + high, kronrod)
         absolute += weights[at] * (abs(low) + abs(high))
     for j in range(5):  # and the Kronrod nodes between them
         at = 2 * j
         low, high = values[at], values[20 - at]
-        kronrod += weights[at] * (low + high)
+        kronrod = fmuladd(weights[at], low + high, kronrod)
         absolute += weights[at] * (abs(low) + abs(high))
     mean = kronrod * 0.5
     spread = weights[10] * abs(centre - mean)

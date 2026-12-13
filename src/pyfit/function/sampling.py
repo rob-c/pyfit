@@ -16,6 +16,9 @@ entries either side of the range, inverts it the same way, and draws again
 whenever the answer falls outside; each try is one ``Rndm()``, and the tries
 are followed through a run of draws at once, keeping the ones ROOT's loop
 would keep and leaving the rest for whatever is drawn next.
+
+Where ROOT is compiled to fuse a product with the sum it goes into, the points, the
+parabolas and their roots are rounded that way: :mod:`pymaths.contraction`.
 """
 
 from __future__ import annotations
@@ -24,6 +27,7 @@ from collections.abc import Callable
 from typing import Any, NamedTuple
 
 import numpy as np
+from pymaths.contraction import fmuladd
 
 from .. import errors as _errors
 
@@ -77,7 +81,7 @@ def _points(low: float, high: float, npx: int, logarithmic: bool) -> tuple[Any, 
     """The ``fNpx + 1`` points the table is cut at, in ``x`` or in ``log10(x)``, and the step."""
     start, stop = (np.log10(low), np.log10(high)) if logarithmic else (low, high)
     dx = (stop - start) / npx
-    points = start + np.arange(npx + 1) * dx
+    points = fmuladd(np.arange(npx + 1.0), dx, float(start))
     points[npx] = stop
     return points, float(dx)
 
@@ -112,7 +116,7 @@ def table(
     r2 = cumulative[1:] - cumulative[:npx]
     r3 = 2 * r2 - 4 * (firsts / total)
     gamma = np.where(np.abs(r3) > FLAT, r3 / (dx * dx), 0.0)
-    beta = r2 / dx - gamma * dx
+    beta = fmuladd(-gamma, dx, r2 / dx)
     return Table(cumulative, points[:npx], beta, 2 * gamma, logarithmic, low, high)
 
 
@@ -131,7 +135,7 @@ def invert(found: Table, r: Any) -> Any:
     beta, gamma = found.beta[step], found.gamma[step]
     curved = gamma != 0
     with np.errstate(divide="ignore", invalid="ignore"):
-        root = (-beta + np.sqrt(beta * beta + 2 * gamma * rr)) / np.where(curved, gamma, 1.0)
+        root = (-beta + np.sqrt(fmuladd(beta, beta, 2 * gamma * rr))) / np.where(curved, gamma, 1.0)
         yy = np.where(curved, root, rr / beta)
     return found.alpha[step] + yy
 
@@ -171,7 +175,7 @@ def _inside(found: Table, rng: Any, count: int, span: tuple[float, float]) -> An
     pmin, pmax = _span(found, low, high)
 
     def decode(draws: Any, limit: int) -> tuple[list[Any], int]:
-        values = invert(found, pmin + (pmax - pmin) * draws)
+        values = invert(found, fmuladd(pmax - pmin, draws, pmin))
         kept = np.flatnonzero((values >= low) & (values <= high))[:limit]
         return [values[kept]], int(kept[-1] + 1) if len(kept) else 0
 
