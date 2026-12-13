@@ -20,12 +20,13 @@ from collections.abc import Callable, Iterator
 from typing import Any
 
 import numpy as np
-from pymaths.contraction import CONTRACTS, fmuladd
+from pymaths.contraction import CONTRACTS, fma, fmuladd
 from pyrandom import libm
 
 from .library import Call, power_partials
 
-__all__ = ["Env", "Node", "Const", "Var", "Param", "Unary", "Binary", "Cond", "Apply", "ZERO"]
+__all__ = ["Env", "Node", "Const", "Var", "Param", "Unary", "Binary", "Fused", "Cond", "Apply",
+           "ZERO", "combined"]  # fmt: skip
 
 Array = Any
 #: A node's derivative with respect to one parameter: nothing, an array, or unknown.
@@ -276,6 +277,60 @@ class Binary(Node):
         if self.op in STEPS:
             return value, ZERO
         return value, RULES[self.op](a, da, b, db)
+
+
+def _factors(node: Node) -> tuple[bool, Node, Node] | None:
+    """The two factors of a product, and whether it is negated, if it is one that is worked
+    out when the formula is: a product of two numbers is worked out by the compiler."""
+    negated = isinstance(node, Unary) and node.op == "-"
+    if isinstance(node, Unary) and node.op in "+-":
+        node = node.operand
+    if not isinstance(node, Binary) or node.op != "*":
+        return None
+    if isinstance(node.left, Const) and isinstance(node.right, Const):
+        return None
+    return negated, node.left, node.right
+
+
+class Fused(Node):
+    """``a * b`` and what it is added to or taken from, rounded once."""
+
+    __slots__ = ("product", "other", "signs")
+
+    def __init__(self, product: tuple[Node, Node], other: Node, signs: tuple[bool, bool]) -> None:
+        self.product = product
+        self.other = other
+        #: Whether the product is taken away, and whether what is beside it is.
+        self.signs = signs
+
+    def children(self) -> tuple[Node, ...]:
+        return (*self.product, self.other)
+
+    def _sum(self, a: Array, b: Array, c: Array) -> Array:
+        return fma(-a if self.signs[0] else a, b, -c if self.signs[1] else c)
+
+    def evaluate(self, env: Env) -> Array:
+        return self._sum(*(node.evaluate(env) for node in self.children()))
+
+    def dual(self, env: Env, k: int) -> tuple[Array, Tangent]:
+        (a, da), (b, db), (c, dc) = (node.dual(env, k) for node in self.children())
+        sides = (_product_rule(a, da, b, db), dc)
+        signed = [_scale(one, lambda: -1.0) if minus else one
+                  for one, minus in zip(sides, self.signs, strict=True)]  # fmt: skip
+        return self._sum(a, b, c), _add(*signed)
+
+
+def combined(op: str, left: Node, right: Node) -> Node:
+    """``left op right``, as the class these formulas are of has it compiled: a sum or a
+    difference that has a product for an operand - the left one, if both are - is one fused
+    multiply-add on a processor that has the instruction."""
+    if CONTRACTS and op in ("+", "-"):
+        minus = op == "-"
+        if (product := _factors(left)) is not None:
+            return Fused(product[1:], right, (product[0], minus))
+        if (product := _factors(right)) is not None:
+            return Fused(product[1:], left, (minus is not product[0], False))
+    return Binary(op, left, right)
 
 
 class Cond(Node):
