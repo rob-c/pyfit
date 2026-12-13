@@ -25,6 +25,7 @@ from typing import Any
 import numpy as np
 
 from ..function.numeric import quiet_arithmetic
+from .defaults import default
 from .result import FitResult
 
 __all__ = ["contour", "core", "iminuit", "minimize", "minuit_messages"]
@@ -90,6 +91,12 @@ def _limits(limits: Sequence[Any] | None, npar: int) -> list[tuple[float, float]
     return found
 
 
+def _chosen(given: float | None, key: str) -> float:
+    """What a caller gave, or ``MinimizerOptions``' default as it is now: a program that has
+    called ``SetDefaultStrategy(0)`` has changed every later fit that does not say its own."""
+    return float(default(key) if given is None else given)
+
+
 def _configured(
     fcn: Callable[[Any], float], x0: Any, names: Sequence[str], options: dict[str, Any]
 ) -> Any:
@@ -98,8 +105,8 @@ def _configured(
                            grad=options.get("grad"), hessian=options.get("second"),
                            fumili=options.get("products"))  # fmt: skip
     minuit.errordef = options["errordef"]
-    minuit.tol = options["tolerance"]
-    minuit.strategy = options["strategy"]
+    minuit.tol = _chosen(options["tolerance"], "Tolerance")
+    minuit.strategy = int(_chosen(options["strategy"], "Strategy"))
     # No print level is set here: Minuit2 is quiet at the level a session starts in, and
     # :func:`minuit_messages` is what raises it and puts it back around a fit that wants
     # Minuit2's own warnings.
@@ -153,8 +160,8 @@ def minimize(
     minos: bool = False,
     hesse: bool = False,
     improve: bool = False,
-    tolerance: float = TOLERANCE,
-    strategy: int = STRATEGY,
+    tolerance: float | None = None,
+    strategy: int | None = None,
     ncall: int | None = None,
     grad: Callable[[Any], Any] | None = None,
     second: Callable[[Any], Any] | None = None,
@@ -173,7 +180,9 @@ def minimize(
     MINOS for every free parameter; and ``improve`` - ROOT's
     option ``M`` - MIGRAD a second time from where the first stopped.
     ``ncall`` limits the calls each MIGRAD may make; Minuit2's own limit
-    (``200 + 100 n + 5 n^2``) unless given. ``grad`` is the function's own gradient, which
+    (``200 + 100 n + 5 n^2``) unless given. ``tolerance`` and ``strategy``
+    are ``MinimizerOptions``' defaults, as they are when the fit starts,
+    unless given. ``grad`` is the function's own gradient, which
     MIGRAD follows in place of differences it would take itself; and ``second``, which is
     asked only where there is a gradient, its Hessian. ``products`` is both of a sum over points
     as Fumili takes them, and has Minuit2's Fumili make the minimum instead of MIGRAD.
@@ -222,8 +231,8 @@ def hessian(
     """
     options = {
         "errordef": errordef,
-        "tolerance": TOLERANCE,
-        "strategy": STRATEGY,
+        "tolerance": None,
+        "strategy": None,
         "errors": errors,
         "limits": limits,
         "fixed": fixed,
