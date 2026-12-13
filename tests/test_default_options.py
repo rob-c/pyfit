@@ -7,10 +7,12 @@ chi-squares are those ROOT 6.40.04's ``TGraphErrors::Fit`` stops at.
 
 from __future__ import annotations
 
+import sys
 from typing import Any
 
 import numpy as np
 import pytest
+from pymaths.contraction import CONTRACTS
 
 from pyfit.fit import defaults, minuit
 
@@ -19,6 +21,10 @@ Y = np.array([0.82603938730853388, 0.49565217391304345, 0.20905172413793102,
               0.05032822757111597, 0.005341880341880342])  # fmt: skip
 ERRORS = np.array([0.018703675489924645, 0.018325029064851846, 0.01372406909959944,
                    0.0072806203257246242, 0.0023838002743066093])  # fmt: skip
+
+
+#: Whether this is the kind of machine ROOT printed the numbers on: macOS on arm64.
+ROOTS_MACHINE = sys.platform == "darwin" and CONTRACTS
 
 
 def chi_square(p: Any) -> float:
@@ -49,9 +55,15 @@ def test_a_fit_is_made_with_the_strategy_and_tolerance_set_last(
     given = fitted(strategy=strategy, tolerance=tolerance)
     monkeypatch.setitem(defaults.DEFAULTS, "Strategy", strategy)
     monkeypatch.setitem(defaults.DEFAULTS, "Tolerance", tolerance)
-    # MIGRAD stops short of the minimum, where the last bits of the chi-square's sum put it: they
-    # move the stop by 3e-6, and another tolerance or strategy at 0.01 by 3e-5 and more.
-    assert fitted() == given == pytest.approx(expected, abs=5e-6)
+    # MIGRAD stops short of the minimum, where the last bits of the chi-square's sum put it. At
+    # a tolerance of 1 they move the stop by 3e-6 at most; at 0.01, where it takes further steps,
+    # by as much as 4.3e-5 when only the last bit of ``exp`` is another, as another machine's is.
+    near = 5e-6 if ROOTS_MACHINE or tolerance == 1.0 else 5e-5
+    assert fitted() == given == pytest.approx(expected, abs=near)
+
+
+def test_each_strategy_stops_a_tight_fit_at_a_place_of_its_own() -> None:
+    assert len({fitted(strategy=strategy, tolerance=0.01) for strategy in (0, 1, 2)}) == 3
 
 
 def test_a_verbose_fit_says_the_strategy_and_tolerance_it_was_made_with(
