@@ -107,6 +107,11 @@ _NODES = np.concatenate([-np.asarray(KRONROD_NODES[:-1]), [0.0], np.asarray(KRON
 _KRONROD = np.concatenate(
     [np.asarray(KRONROD_WEIGHTS[:-1]), [KRONROD_WEIGHTS[-1]], np.asarray(KRONROD_WEIGHTS[-2::-1])]
 )
+#: The order ``gsl_integration_qk21`` evaluates them in: the centre, the Gauss nodes, the Kronrod
+#: ones between, the lower of each pair first. No sum tells, but a function that remembers does.
+_ORDER = np.array([10, *(at for j in (*range(1, 10, 2), *range(0, 10, 2)) for at in (j, 20 - j))])
+_IN_TURN = _NODES[_ORDER]
+_PLACES = np.argsort(_ORDER)
 
 #: The most panels an integral is cut into before it is taken as it stands.
 PANELS = 1000
@@ -150,7 +155,7 @@ def _rule(values: list[float]) -> tuple[float, float, float, float]:
 def _panel(f: Vectorised, low: float, high: float) -> tuple[float, float]:
     """One panel's 21-point estimate and QUADPACK's estimate of its error."""
     centre, half = 0.5 * (low + high), 0.5 * (high - low)
-    values = np.asarray(f(centre + half * _NODES), dtype=np.float64)
+    values = np.asarray(f(centre + half * _IN_TURN), dtype=np.float64)[_PLACES]
     kronrod, gauss, absolute, spread = _rule(values.tolist())
     absolute, spread = absolute * abs(half), spread * abs(half)
     error = abs((kronrod - gauss) * half)

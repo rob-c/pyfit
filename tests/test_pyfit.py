@@ -10,6 +10,7 @@ from pyhist import Histogram
 import pyfit
 from pyfit import Function, Graph, Graph2D, MultiGraph, Stack, fit_object, minimize, unbinned
 from pyfit.fit.fraction import FractionFit
+from pyfit.function import numeric
 
 
 def test_standalone_without_xrdroot(monkeypatch) -> None:
@@ -169,3 +170,14 @@ def test_a_fit_of_fractions_is_reported_as_minuit2minimizer_prints_one() -> None
     lines = fit.report(fit.solve()).splitlines()
     assert lines[0].startswith("Minuit2Minimizer: Minimize with max-calls 1220 ")
     assert [line.split()[0] for line in lines[5:]] == ["frac0", "frac1"]
+
+
+def test_a_panel_s_points_are_asked_for_in_gsl_s_order():
+    """``gsl_integration_qk21``: the centre, the Gauss nodes, the Kronrod nodes between them."""
+    asked = []
+    square = lambda x: (asked.extend(x.tolist()), x * x)[1]  # noqa: E731
+    value = numeric.integrate_each(square, [(0.0, 2.0)], 0)
+    assert abs(value[0] - 8 / 3) < 1e-14
+    nodes = numeric.KRONROD_NODES
+    pairs = [node for at in (1, 3, 5, 7, 9, 0, 2, 4, 6, 8) for node in (-nodes[at], nodes[at])]
+    assert asked == [1.0 + at for at in (0.0, *pairs)]
