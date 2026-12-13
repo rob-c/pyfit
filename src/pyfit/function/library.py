@@ -149,6 +149,7 @@ def _cheb(degree: int) -> Call:
 #: The functions of ROOT's own that a predefined shape expands into, or that
 #: a formula names from ``TMath`` beyond what an expression over a tree knows.
 _ROOT: dict[str, Call] = {
+    "TMath::Sq": Call(1, 1, lambda x: x * x, _square),
     "TMath::Gaus": Call(1, 4, special.gaus),
     "TMath::Landau": Call(1, 4, special.landau),
     "TMath::BreitWigner": Call(1, 3, special.breit_wigner),

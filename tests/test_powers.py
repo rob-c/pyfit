@@ -69,3 +69,8 @@ def test_a_formula_keeps_the_text_it_was_given_as_its_title():
     function = Function("f", "x+[0]*x^3", parameters=[2.0])
     assert (function.title, function.formula) == ("x+[0]*x^3", "x+[p0]*pow(x,3)")
     assert float(function(3.0)) == 57.0
+
+
+def test_a_predefined_parabola_is_evaluated_with_nothing_but_the_engine() -> None:
+    """Its square is ``TMath::Sq``, which no other project has to tell it of."""
+    assert Function("f", "pol2", parameters=[1.0, 2.0, 3.0])(2.0) == 17.0

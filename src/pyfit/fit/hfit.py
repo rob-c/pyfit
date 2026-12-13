@@ -24,6 +24,7 @@ the histogram is one ROOT reads as fitted.
 from __future__ import annotations
 
 import math
+import sys
 from typing import Any, cast
 
 import numpy as np
@@ -33,7 +34,7 @@ from pyminuit.minuit2.cost import chi2_products, forward, poisson_products
 from .. import errors as _errors
 from ..function import Function
 from ..function.saved import sample
-from . import cost, fumili, guesses, linear, minuit, oldminuit
+from . import cost, fumili, guesses, linear, minuit, oldminuit, robust
 from .data import (
     COORD_ERROR,
     NO_ERROR,
@@ -344,17 +345,33 @@ def _weight_corrected(
     found.errors = np.sqrt(np.abs(np.diag(corrected)))
 
 
-def _by_least_squares(
-    data: FitData, function: Function, basis: tuple[Any, Any], robust: float = 0.0
+def _trimmed(
+    data: FitData, function: Function, basis: tuple[Any, Any], fraction: float
 ) -> FitResult:
-    fixed = list(function.fixed)
-    params, covariance, chi2 = (
-        linear.trimmed(data, basis, function.parameters, fixed, robust)
-        if robust
-        else linear.solve(data, basis, function.parameters, fixed)
+    """Option ``ROB``: no errors are had for it, parameters that were fixed are found like any
+    others, and the chi-square is that of every point, the ones left out as well."""
+    offset, columns = basis
+    error = np.ones(data.size) if data.error is None else np.asarray(data.error)
+    y = np.asarray(data.y) - offset
+    params = robust.trimmed(columns, y, error, fraction)
+    over_half = robust.kept(data.size, len(params), 0.0)
+    if 0.0 < fraction and data.size * fraction <= over_half:
+        text = f"illegal value of H, default is taken, h = {over_half / data.size:3.2f}"
+        sys.stderr.write(f"Warning in <TLinearFitter::Fitting:>: {text}\n")
+    return FitResult(
+        parameters=params,
+        errors=np.zeros(len(params)),
+        covariance=np.zeros((len(params), len(params))),
+        names=function.parameter_names,
+        fcn=float(np.sum(((y - columns @ params) / error) ** 2)),
+        fixed=list(function.fixed),
+        minimizer=f"Linear / Robust (h={fraction:g})" if fraction else "Linear / Robust",
     )
-    #: ROOT names the robust search in the result it prints: "Linear / Robust (h=0.75)".
-    least = LINEAR if not robust else f"Linear / Robust (h={robust})"
+
+
+def _by_least_squares(data: FitData, function: Function, basis: tuple[Any, Any]) -> FitResult:
+    fixed = list(function.fixed)
+    params, covariance, chi2 = linear.solve(data, basis, function.parameters, fixed)
     return FitResult(
         parameters=params,
         errors=np.sqrt(np.abs(np.diag(covariance))),
@@ -362,7 +379,7 @@ def _by_least_squares(
         names=function.parameter_names,
         fcn=chi2,
         fixed=fixed,
-        minimizer=least,
+        minimizer=LINEAR,
     )
 
 
@@ -386,7 +403,9 @@ def _minimised(
         else None
     )
     if basis is not None:
-        return _by_least_squares(data, function, basis, opts.robust)
+        if opts.robust is not None:
+            return _trimmed(data, function, basis, opts.robust)
+        return _by_least_squares(data, function, basis)
     _guessed(opts, data, function)
     return _by_minuit(opts, data, function)
 

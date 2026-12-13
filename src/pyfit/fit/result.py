@@ -189,6 +189,8 @@ class FitResult:
         text = f"{name:<{NAME_WIDTH}} = {_g(self.parameters[index]):>{NUMBER_WIDTH}}"
         if self.fixed[index]:
             return text + " " * 9 + " " * NUMBER_WIDTH + " \t (fixed)"
+        if "Robust" in self.minimizer:  # it has no errors to say
+            return text
         text += f"   +/-   {_g(self.errors[index]):<{NUMBER_WIDTH}}"
         if name in self.minos:
             low, high = self.minos[name]
