@@ -52,6 +52,9 @@ from pyminuit.minuit2.cost.binned import (
     poisson_hessian as poisson_hessian,
 )
 from pyminuit.minuit2.cost.binned import (
+    threads as threads,
+)
+from pyminuit.minuit2.cost.binned import (
     use_quiet as _use_quiet,
 )
 
@@ -69,6 +72,7 @@ __all__ = [
     "poisson",
     "poisson_gradient",
     "poisson_hessian",
+    "threads",
 ]
 
 _sys.modules[__name__] = _importlib.import_module("pyminuit.minuit2.cost.binned")
