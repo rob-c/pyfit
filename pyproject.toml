@@ -21,7 +21,7 @@ classifiers = [
 ]
 dependencies = [
     "numpy>=1.22",
-    "pymaths @ git+https://github.com/rob-c/pymaths@v2.2.0",
+    "pymaths @ git+https://github.com/rob-c/pymaths@v2.2.1",
     "pyrandom @ git+https://github.com/rob-c/pyrandom@v1.1.0",
     "pyformula @ git+https://github.com/rob-c/pyformula@v1.1.2",
     "pyhist @ git+https://github.com/rob-c/pyhist@v2.2.0",
