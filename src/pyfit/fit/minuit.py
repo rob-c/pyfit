@@ -36,8 +36,8 @@ TOLERANCE = 0.01
 STRATEGY = 1
 #: ``FitConfig``'s first step for a parameter: 30% of its value, or 0.3 for a value of zero.
 STEP_FRACTION = 0.3
-#: A line of Minuit2's own output as iminuit writes it: ``W DavidonErrorUpdator delgam < 0``.
-MNPRINT = re.compile(r"^W (\S+) (.*)$")
+#: A line of Minuit2's own output as pyminuit2 writes it: ``W DavidonErrorUpdator delgam < 0``.
+MNPRINT = re.compile(r"^([WE]) (\S+) (.*)$")
 
 
 def iminuit() -> Any:
@@ -124,12 +124,13 @@ def minuit_messages() -> Iterator[None]:
 
     Minuit2 says what it thinks of a minimisation - that the covariance it built was
     not positive definite, that the line search got nowhere - through ``MnPrint``,
-    and ROOT hands those to its message system: ``Warning in <Minuit2>: <text>`` on
-    standard error, which ROOT's own tests check for. iminuit prints them on
-    standard output as ``W <where> <text>`` instead, so they are collected here and
-    written as ROOT writes them, ``where`` and all: ROOT's message is Minuit2's, which
-    names the class that made it. Minuit2's warnings are level 1, its trace of the
-    minimisation level 2, which is not asked for.
+    and ROOT hands those to its message system: ``Warning in <Minuit2>: <text>`` and
+    ``Error in <Minuit2>: <text>`` on standard error, which ROOT's own tests check for.
+    pyminuit2 prints them on standard output as ``W <where> <text>`` and
+    ``E <where> <text>``, so they are collected here and written as ROOT writes them,
+    ``where`` and all: ROOT's message is Minuit2's, which names the class that made it.
+    Minuit2's warnings are level 1, its trace of the minimisation level 2, which is not
+    asked for; errors are printed whatever the level is.
     """
     printer = core().MnPrint
     level = printer.global_level
@@ -144,8 +145,9 @@ def minuit_messages() -> Iterator[None]:
         found = MNPRINT.match(line)
         if found is None:  # not one of Minuit2's own, which the level above does not print
             sys.stdout.write(line + "\n")
-        else:
-            sys.stderr.write(f"Warning in <Minuit2>: {found[1]} {found[2]}\n")
+            continue
+        word = "Warning" if found[1] == "W" else "Error"
+        sys.stderr.write(f"{word} in <Minuit2>: {found[2]} {found[3]}\n")
 
 
 def minimize(
